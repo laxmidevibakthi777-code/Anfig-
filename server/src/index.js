@@ -1,4 +1,5 @@
 import http from "node:http";
+import { pathToFileURL } from "node:url";
 import { attachWebSocketUpgrade } from "./wsProtocol.js";
 import { AuthVerifier } from "./authVerifier.js";
 import { GameServer } from "./gameServer.js";
@@ -52,7 +53,7 @@ export function startMultiplayerServer({
 }
 
 // Run standalone when invoked directly (`node src/index.js`)
-const isMain = process.argv[1] && import.meta.url === new URL(process.argv[1], "file:").href;
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const instance = await startMultiplayerServer();
   console.log(

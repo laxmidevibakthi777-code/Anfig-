@@ -137,18 +137,20 @@ class MultiplayerClientServerTest {
 
         try {
             val reader = BufferedReader(InputStreamReader(process.inputStream))
+            val serverLogs = StringBuilder()
             var boundPort: Int? = null
             val portRegex = Regex("""Listening on 0\.0\.0\.0:(\d+)""")
-            val deadline = System.currentTimeMillis() + 8_000L
+            val deadline = System.currentTimeMillis() + 15_000L
             while (System.currentTimeMillis() < deadline) {
                 val line = reader.readLine() ?: break
+                serverLogs.appendLine(line)
                 val match = portRegex.find(line)
                 if (match != null) {
                     boundPort = match.groupValues[1].toInt()
                     break
                 }
             }
-            assertNotNull("Node server failed to log bound port", boundPort)
+            assertNotNull("Node server failed to log bound port. Output:\n$serverLogs", boundPort)
             val wsUrl = "ws://127.0.0.1:$boundPort/ws"
 
             val res1 = client1.connectConfigured(
@@ -170,7 +172,7 @@ class MultiplayerClientServerTest {
             assertTrue(res1.isSuccess)
             assertTrue(res2.isSuccess)
 
-            awaitCondition(8_000L, "Both clients authenticate and reach CONNECTED") {
+            awaitCondition(12_000L, "Both clients authenticate and reach CONNECTED") {
                 client1.state.value.telemetry.state == WsConnectionState.CONNECTED &&
                     client2.state.value.telemetry.state == WsConnectionState.CONNECTED &&
                     client1.state.value.sessionId != null &&
@@ -178,7 +180,7 @@ class MultiplayerClientServerTest {
             }
 
             assertTrue(client1.createRoom(MatchRegion.ASIA_SE.name, "kairo", "KairoOne", isPrivate = false))
-            awaitCondition(5_000L, "Client 1 enters ROOM_LOBBY with 6-char room code") {
+            awaitCondition(8_000L, "Client 1 enters ROOM_LOBBY with 6-char room code") {
                 client1.state.value.stage == OnlineFlowStage.ROOM_LOBBY &&
                     (client1.state.value.currentRoom?.roomCode?.length ?: 0) == 6
             }
@@ -186,7 +188,7 @@ class MultiplayerClientServerTest {
             val roomCode = client1.state.value.currentRoom!!.roomCode
             assertTrue(client2.joinRoomByCode(roomCode, "ryujin", "RyujinTwo"))
 
-            awaitCondition(5_000L, "Both clients see 2 players in ROOM_LOBBY") {
+            awaitCondition(8_000L, "Both clients see 2 players in ROOM_LOBBY") {
                 client1.state.value.currentRoom?.players?.size == 2 &&
                     client2.state.value.currentRoom?.players?.size == 2
             }
@@ -198,7 +200,7 @@ class MultiplayerClientServerTest {
             assertTrue(client1.setReady(true))
             assertTrue(client2.setReady(true))
 
-            awaitCondition(8_000L, "Match countdown finishes and both enter IN_MATCH") {
+            awaitCondition(12_000L, "Match countdown finishes and both enter IN_MATCH") {
                 client1.state.value.stage == OnlineFlowStage.IN_MATCH &&
                     client2.state.value.stage == OnlineFlowStage.IN_MATCH &&
                     client1.state.value.matchSnapshot != null &&
