@@ -20,6 +20,7 @@ To have GitHub Actions also produce a signed `app-release.apk`, add these reposi
 | `RELEASE_KEYSTORE_BASE64` | Base64-encoded contents of your release `.jks` keystore (alias: `upload`) |
 | `STORE_PASSWORD` | Keystore password |
 | `KEY_PASSWORD` | Key password for the `upload` alias |
+| `GOOGLE_SERVICES_JSON_BASE64` | *(Optional)* Base64-encoded `app/google-services.json` to enable Firebase & Google Sign-In in GitHub-built APKs |
 | `MULTIPLAYER_WS_URL` | *(Optional)* Deployed multiplayer server WebSocket URL (e.g., `wss://your-server.example.com/ws`) |
 
 When the three signing secrets are present, the workflow automatically uploads **`anime-legends-release-apk`** alongside the debug APK.

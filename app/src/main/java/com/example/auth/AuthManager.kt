@@ -32,7 +32,6 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianVoid
@@ -79,7 +78,16 @@ class AuthManager(private val appContext: Context) {
 
     private fun resolveWebClientId(): String? {
         return try {
-            appContext.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
+            val resId = appContext.resources.getIdentifier(
+                "default_web_client_id",
+                "string",
+                appContext.packageName,
+            )
+            if (resId == 0) {
+                null
+            } else {
+                appContext.getString(resId).takeIf { it.isNotBlank() }
+            }
         } catch (e: Throwable) {
             Log.w(TAG, "Unable to read default_web_client_id", e)
             null
