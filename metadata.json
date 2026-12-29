@@ -1,0 +1,6 @@
+{
+  "name": "Anime Legends",
+  "description": "Anime Legends – Ultimate Clash: Stage 1 Android architecture with dark cinematic UI, persistent graphics settings, device readiness diagnostics, and roadmap to 3D Filament combat & online multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

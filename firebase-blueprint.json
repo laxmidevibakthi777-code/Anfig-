@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Owner-scoped cloud fighter profile synced after Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "callsign": {
+          "type": "string",
+          "description": "Display callsign (1-18 characters)."
+        },
+        "region": {
+          "type": "string",
+          "enum": ["ASIA_SE", "ASIA_EAST", "EUROPE", "NORTH_AMERICA"],
+          "description": "Preferred matchmaking region."
+        },
+        "selectedFighterId": {
+          "type": "string",
+          "enum": ["kairo", "ryujin", "soren", "kazuya_ren", "yuki_shiro", "raijin_kai"],
+          "description": "Active fighter rig ID."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Authoritative match wins (server-managed; initialized to 0)."
+        },
+        "losses": {
+          "type": "integer",
+          "description": "Authoritative match losses (server-managed; initialized to 0)."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Authoritative Elo/MMR rating (server-managed; initialized to 1000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "callsign",
+        "region",
+        "selectedFighterId",
+        "wins",
+        "losses",
+        "rating",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchLobby": {
+      "title": "MatchLobby",
+      "description": "Real 1v1 matchmaking lobby room stored in Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player hosting the lobby."
+        },
+        "hostCallsign": {
+          "type": "string",
+          "description": "Host display callsign (1-18 characters)."
+        },
+        "hostFighterId": {
+          "type": "string",
+          "enum": ["kairo", "ryujin", "soren", "kazuya_ren", "yuki_shiro", "raijin_kai"],
+          "description": "Host selected fighter ID."
+        },
+        "region": {
+          "type": "string",
+          "enum": ["ASIA_SE", "ASIA_EAST", "EUROPE", "NORTH_AMERICA"],
+          "description": "Matchmaking region for the lobby."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WAITING", "MATCHED", "CANCELLED", "COMPLETED"],
+          "description": "Lobby lifecycle status."
+        },
+        "guestUid": {
+          "type": ["string", "null"],
+          "description": "Firebase Auth UID of the joining opponent."
+        },
+        "guestCallsign": {
+          "type": ["string", "null"],
+          "description": "Guest display callsign (1-18 characters)."
+        },
+        "guestFighterId": {
+          "type": ["string", "null"],
+          "enum": ["kairo", "ryujin", "soren", "kazuya_ren", "yuki_shiro", "raijin_kai", null],
+          "description": "Guest selected fighter ID."
+        },
+        "memberUids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "description": "UIDs participating in this lobby (host only when waiting, host + guest when matched)."
+        },
+        "serverEndpoint": {
+          "type": ["string", "null"],
+          "description": "Optional wss:// authoritative game server endpoint for this lobby."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the lobby was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the lobby was last updated."
+        }
+      },
+      "required": [
+        "hostUid",
+        "hostCallsign",
+        "hostFighterId",
+        "region",
+        "status",
+        "memberUids",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerProfile"
+      },
+      "description": "Owner-isolated fighter profile document keyed by Firebase Auth UID."
+    },
+    "/lobbies/{lobbyId}": {
+      "schema": {
+        "$ref": "#/entities/MatchLobby"
+      },
+      "description": "Real 1v1 online matchmaking lobbies with strict host/guest transitions."
+    }
+  }
+}

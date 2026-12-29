@@ -1,0 +1,14 @@
+{
+  "name": "anime-legends-multiplayer-server",
+  "version": "1.0.0",
+  "description": "Authoritative Node.js WebSocket multiplayer, matchmaking, and combat synchronization server for Anime Legends.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/server.test.js"
+  }
+}

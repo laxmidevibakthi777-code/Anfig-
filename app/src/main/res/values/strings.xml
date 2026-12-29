@@ -1,0 +1,95 @@
+<resources>
+    <string name="app_name">Anime Legends</string>
+    <string name="game_title_main">ANIME LEGENDS</string>
+    <string name="game_title_sub">SAKURA SKY CITADEL</string>
+    <string name="game_logo_cd">Anime Legends game emblem</string>
+    <string name="stage_badge_one">SEASON 1 · ARENA LIVE</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_roster">Fighters</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_back">Navigate back</string>
+
+    <!-- Home -->
+    <string name="home_play_label">PLAY</string>
+    <string name="home_play_sub">Enter 1v1 Battle Arena vs AI</string>
+    <string name="home_play_online">PLAY ONLINE</string>
+    <string name="home_play_online_sub">Quick Match, Custom Rooms &amp; 1v1 Ranked</string>
+    <string name="home_fighters_label">CHARACTERS</string>
+    <string name="home_fighters_sub">3D Fighter Roster</string>
+    <string name="home_modes_label">GAME MODES</string>
+    <string name="home_modes_sub">Versus, Training &amp; Studio</string>
+    <string name="home_settings_label">SETTINGS</string>
+    <string name="home_settings_sub">Graphics, Audio &amp; Controls</string>
+    <string name="home_profile_label">PROFILE</string>
+    <string name="home_profile_sub">Callsign, Region &amp; Account</string>
+    <string name="home_hero_note">Sakura Sky Citadel 3D backdrop</string>
+
+    <!-- Game Modes -->
+    <string name="modes_title">GAME MODES</string>
+    <string name="modes_subtitle">Choose your battle mode in Sakura Sky Citadel</string>
+
+    <!-- Settings -->
+    <string name="settings_title">SETTINGS</string>
+    <string name="settings_subtitle">Saved automatically on your device</string>
+    <string name="settings_graphics_section">GRAPHICS &amp; DISPLAY</string>
+    <string name="settings_graphics_note">Choose your visual quality and frame rate target</string>
+    <string name="settings_target_fps">Target Frame Rate</string>
+    <string name="settings_dynamic_res">Dynamic Resolution Scaling</string>
+    <string name="settings_dynamic_res_desc">Automatically adjusts render scale to keep frame pacing smooth</string>
+    <string name="settings_battery_saver">Battery Saver Mode</string>
+    <string name="settings_battery_saver_desc">Caps shadows and post effects to reduce power draw</string>
+    <string name="settings_perf_overlay">Show Performance HUD</string>
+    <string name="settings_perf_overlay_desc">Display live FPS and frame time in 3D arenas</string>
+    <string name="settings_audio_section">AUDIO &amp; HAPTICS</string>
+    <string name="settings_master_vol">Master Volume</string>
+    <string name="settings_music_vol">Music Volume</string>
+    <string name="settings_sfx_vol">Combat SFX Volume</string>
+    <string name="settings_haptics">Haptic Feedback</string>
+    <string name="settings_haptics_desc">Tactile vibration for menus and combat strikes</string>
+    <string name="settings_controls_section">CONTROLS &amp; TILT</string>
+    <string name="settings_joystick_opacity">Virtual Stick Opacity</string>
+    <string name="settings_button_scale">Action Button Scale</string>
+    <string name="settings_system_section">SYSTEM &amp; DEFAULTS</string>
+    <string name="settings_reset_btn">Reset All Settings to Defaults</string>
+    <string name="settings_reset_dialog_title">Reset Settings?</string>
+    <string name="settings_reset_dialog_body">All graphics, audio, and control preferences will return to their defaults.</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+
+    <!-- Roster -->
+    <string name="roster_title">CHARACTER SELECT</string>
+    <string name="roster_subtitle">Drag 3D fighter to orbit · Choose your legend</string>
+    <string name="roster_selected_badge">SELECTED</string>
+    <string name="roster_asset_pending">3D FIGHTER READY</string>
+
+    <!-- Profile -->
+    <string name="profile_title">PLAYER PROFILE</string>
+    <string name="profile_subtitle">Fighter identity, cloud rank &amp; device readiness</string>
+    <string name="profile_callsign_label">Fighter Callsign</string>
+    <string name="profile_callsign_hint">Enter your callsign</string>
+    <string name="profile_region_label">Matchmaking Region</string>
+    <string name="profile_auth_title">Account &amp; Cloud Sync</string>
+    <string name="profile_auth_desc">Sign in with Google to save your combat record, MMR rating, and join online lobbies.</string>
+    <string name="profile_hardware_title">DEVICE PERFORMANCE</string>
+    <string name="profile_apply_recommended">APPLY RECOMMENDED PRESET</string>
+
+    <!-- Online -->
+    <string name="online_title">PLAY ONLINE</string>
+
+    <!-- Training -->
+    <string name="training_title">TRAINING ARENA</string>
+    <string name="training_subtitle">Practice combos and movement</string>
+    <string name="training_notice_title">Free Training Arena</string>
+    <string name="training_notice_body">Practice timing, combos, and phone-tilt movement against a sparring dummy.</string>
+    <string name="training_assets_title">ARENA ASSETS</string>
+    <string name="training_gpu_title">GRAPHICS CHECK</string>
+    <string name="training_selected_loadout">SELECTED FIGHTER</string>
+
+    <!-- Roadmap -->
+    <string name="roadmap_title">GAME ARCHIVE</string>
+    <string name="roadmap_subtitle">Arena features &amp; progression</string>
+</resources>

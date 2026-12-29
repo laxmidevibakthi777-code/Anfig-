@@ -1,0 +1,230 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRegion(region) {
+      return region in ['ASIA_SE', 'ASIA_EAST', 'EUROPE', 'NORTH_AMERICA'];
+    }
+
+    function isValidFighterId(fighterId) {
+      return fighterId in ['kairo', 'ryujin', 'soren', 'kazuya_ren', 'yuki_shiro', 'raijin_kai'];
+    }
+
+    function isValidCallsign(callsign) {
+      return callsign is string && callsign.size() >= 1 && callsign.size() <= 18;
+    }
+
+    function isValidServerEndpoint(endpoint) {
+      return endpoint == null ||
+        (endpoint is string &&
+          endpoint.size() <= 256 &&
+          (endpoint == '' || endpoint.matches('^wss://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/.*)?$')));
+    }
+
+    function isValidPastOrNowTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll([
+          'userId',
+          'callsign',
+          'region',
+          'selectedFighterId',
+          'wins',
+          'losses',
+          'rating',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'callsign',
+          'region',
+          'selectedFighterId',
+          'wins',
+          'losses',
+          'rating',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        isValidCallsign(data.callsign) &&
+        isValidRegion(data.region) &&
+        isValidFighterId(data.selectedFighterId) &&
+        data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+        data.losses is int && data.losses >= 0 && data.losses <= 1000000 &&
+        data.rating is int && data.rating >= 0 && data.rating <= 10000 &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidMatchLobby(data) {
+      return data.keys().hasAll([
+          'hostUid',
+          'hostCallsign',
+          'hostFighterId',
+          'region',
+          'status',
+          'memberUids',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'hostUid',
+          'hostCallsign',
+          'hostFighterId',
+          'region',
+          'status',
+          'guestUid',
+          'guestCallsign',
+          'guestFighterId',
+          'memberUids',
+          'serverEndpoint',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.hostUid is string && data.hostUid.size() > 0 && data.hostUid.size() <= 128 &&
+        isValidCallsign(data.hostCallsign) &&
+        isValidFighterId(data.hostFighterId) &&
+        isValidRegion(data.region) &&
+        data.status in ['WAITING', 'MATCHED', 'CANCELLED', 'COMPLETED'] &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+        data.hostUid in data.memberUids &&
+        (!('guestUid' in data) || data.guestUid == null ||
+          (data.guestUid is string && data.guestUid.size() > 0 && data.guestUid.size() <= 128)) &&
+        (!('guestCallsign' in data) || data.guestCallsign == null || isValidCallsign(data.guestCallsign)) &&
+        (!('guestFighterId' in data) || data.guestFighterId == null || isValidFighterId(data.guestFighterId)) &&
+        (!('serverEndpoint' in data) || isValidServerEndpoint(data.serverEndpoint)) &&
+        (data.status != 'WAITING' || data.memberUids.size() == 1) &&
+        (data.status != 'MATCHED' || (
+          data.memberUids.size() == 2 &&
+          ('guestUid' in data) &&
+          data.guestUid is string &&
+          data.guestUid != data.hostUid &&
+          data.guestUid in data.memberUids &&
+          ('guestCallsign' in data) &&
+          isValidCallsign(data.guestCallsign) &&
+          ('guestFighterId' in data) &&
+          isValidFighterId(data.guestFighterId)
+        )) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        isValidPlayerProfile(incoming()) &&
+        incoming().userId == userId &&
+        incoming().wins == 0 &&
+        incoming().losses == 0 &&
+        incoming().rating == 1000;
+
+      allow update: if isSignedIn() &&
+        request.auth.uid == userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'callsign',
+          'region',
+          'selectedFighterId',
+          'updatedAt'
+        ]) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().wins == existing().wins &&
+        incoming().losses == existing().losses &&
+        incoming().rating == existing().rating &&
+        isValidPlayerProfile(incoming());
+
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /lobbies/{lobbyId} {
+      allow get: if isSignedIn() && (
+        existing().status == 'WAITING' ||
+        request.auth.uid in existing().memberUids
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.status == 'WAITING' ||
+        request.auth.uid in resource.data.memberUids
+      );
+
+      allow create: if isValidId(lobbyId) &&
+        isSignedIn() &&
+        isValidMatchLobby(incoming()) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'WAITING' &&
+        incoming().memberUids == [request.auth.uid] &&
+        (!('guestUid' in incoming()) || incoming().guestUid == null) &&
+        (!('guestCallsign' in incoming()) || incoming().guestCallsign == null) &&
+        (!('guestFighterId' in incoming()) || incoming().guestFighterId == null);
+
+      allow update: if isSignedIn() &&
+        isValidMatchLobby(incoming()) &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Non-host joins an open WAITING lobby
+          (
+            existing().status == 'WAITING' &&
+            existing().hostUid != request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestUid',
+              'guestCallsign',
+              'guestFighterId',
+              'memberUids',
+              'status',
+              'updatedAt'
+            ]) &&
+            incoming().status == 'MATCHED' &&
+            incoming().guestUid == request.auth.uid &&
+            incoming().memberUids == [existing().hostUid, request.auth.uid]
+          ) ||
+          // Action 2: Host cancels WAITING lobby, or either member cancels MATCHED lobby
+          (
+            (
+              (existing().status == 'WAITING' && existing().hostUid == request.auth.uid) ||
+              (existing().status == 'MATCHED' && request.auth.uid in existing().memberUids)
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            incoming().status == 'CANCELLED'
+          ) ||
+          // Action 3: Host updates authoritative wss:// server endpoint while lobby is active
+          (
+            existing().hostUid == request.auth.uid &&
+            existing().status in ['WAITING', 'MATCHED'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['serverEndpoint', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        existing().hostUid == request.auth.uid &&
+        existing().status in ['WAITING', 'CANCELLED'];
+    }
+  }
+}
