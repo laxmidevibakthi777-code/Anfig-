@@ -141,7 +141,7 @@ namespace AnimeLegends.VFX
             {
                 byte[] bytes = await StreamingAssetLoader.LoadBytesAsync(path);
                 var gltf = new GltfImport();
-                bool ok = await gltf.LoadGltfBinary(bytes, new Uri(StreamingAssetLoader.BuildUri(path)));
+                bool ok = await gltf.LoadGltfBinary(bytes);
                 if (!ok)
                 {
                     gltf.Dispose();

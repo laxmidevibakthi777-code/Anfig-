@@ -172,9 +172,7 @@ namespace AnimeLegends.Gameplay
                 byte[] glbBytes = await StreamingAssetLoader.LoadBytesAsync(targetProfile.GlbRelativePath);
 
                 var nextGltf = new GltfImport();
-                bool ok = await nextGltf.LoadGltfBinary(
-                    glbBytes,
-                    new Uri(StreamingAssetLoader.BuildUri(targetProfile.GlbRelativePath)));
+                bool ok = await nextGltf.LoadGltfBinary(glbBytes);
                 if (!ok)
                 {
                     nextGltf.Dispose();

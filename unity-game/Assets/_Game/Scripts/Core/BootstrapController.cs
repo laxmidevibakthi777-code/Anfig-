@@ -23,15 +23,25 @@ namespace AnimeLegends.Core
 
         private async void Awake()
         {
-            Application.targetFrameRate = 60;
-            Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            Screen.orientation = ScreenOrientation.AutoRotation;
-            Screen.autorotateToPortrait = false;
-            Screen.autorotateToPortraitUpsideDown = false;
-            Screen.autorotateToLandscapeLeft = true;
-            Screen.autorotateToLandscapeRight = true;
+            CrashDiagnostics.LogStep("BootstrapController.Awake started");
+            try
+            {
+                Application.targetFrameRate = 60;
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;
+                Screen.orientation = ScreenOrientation.AutoRotation;
+                Screen.autorotateToPortrait = false;
+                Screen.autorotateToPortraitUpsideDown = false;
+                Screen.autorotateToLandscapeLeft = true;
+                Screen.autorotateToLandscapeRight = true;
 
-            BuildRuntimeCanvas();
+                BuildRuntimeCanvas();
+                CrashDiagnostics.LogStep("BootstrapController canvas created");
+            }
+            catch (Exception ex)
+            {
+                CrashDiagnostics.ReportFatal("BootstrapController.Awake", ex);
+                return;
+            }
 
             try
             {
@@ -40,6 +50,7 @@ namespace AnimeLegends.Core
                 {
                     _logoImage.texture = logoTex;
                     _logoImage.color = Color.white;
+                    CrashDiagnostics.LogStep("BootstrapController logo loaded");
                 }
             }
             catch (Exception ex)
@@ -75,10 +86,19 @@ namespace AnimeLegends.Core
                     }
                     break;
                 case 4:
-                    PlayerSessionState.ApplyAllSettings();
-                    SetStatus(1.0f, "Opening Anime Legends Menu...");
-                    _transitioned = true;
-                    SceneManager.LoadScene("01_MainMenu");
+                    try
+                    {
+                        PlayerSessionState.ApplyAllSettings();
+                        CrashDiagnostics.LogStep("Loading scene 01_MainMenu");
+                        SetStatus(1.0f, "Opening Anime Legends Menu...");
+                        _transitioned = true;
+                        SceneManager.LoadScene("01_MainMenu");
+                    }
+                    catch (Exception ex)
+                    {
+                        _transitioned = true;
+                        CrashDiagnostics.ReportFatal("BootstrapController.LoadMainMenu", ex);
+                    }
                     break;
             }
         }

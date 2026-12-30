@@ -59,3 +59,10 @@ Optional Android release signing secrets (if omitted, Unity signs with its debug
 5. Open the completed run → **Artifacts** → tap **`AnimeLegends-Unity.apk`** (unzipped direct download!) or **`anime-legends-unity-apk`** (zip + SHA-256).
 6. Optional: Run **Actions → Upload & Publish APK Release** to attach the APK(s) to **GitHub Releases** for one-tap downloads.
    - Package ID is `com.aistudio.animelegends.unity`, so it installs safely alongside the Kotlin APK.
+
+## Startup Crash Diagnostics & Android Compatibility Settings
+- **Crash-Safe Graphics & Entry Point (`BuildSetup.cs`):** Uses classic `AndroidApplicationEntry.Activity` (instead of Unity 6's `GameActivity` default), `OpenGLES3` (avoids Vulkan driver `SIGSEGV` crashes on Mali/MediaTek/older Adreno GPUs), `optimizedFramePacing = false`, and URP `msaaSampleCount = 1`.
+- **Stripping Protection (`Assets/link.xml`):** Sets `stripEngineCode = false`, `ManagedStrippingLevel.Minimal`, and preserves `Assembly-CSharp`, `glTFast`, `Newtonsoft.Json`, `Unity.InputSystem`, UI, Audio, Animation, WebRequest, and URP runtime assemblies.
+- **Android Asset Loading Safety:** Calls `glTFast.LoadGltfBinary(bytes)` without passing `jar:file://` split-APK URIs, and staggers startup GLB loading in `MainMenuController` after two frames.
+- **On-Device Error Screen & Log (`CrashDiagnostics.cs`):** Writes `[AL_DIAG]` device/GPU/OS info, startup milestones, and uncaught exceptions to `Android/data/com.aistudio.animelegends.unity/files/startup_crash_log.txt` and displays a **STARTUP ERROR REPORT** overlay with a **RETRY STARTUP** button.
+- **CI Diagnostics (`unity-android.yml`):** Supports an optional **`development_build`** toggle on manual runs, verifies APK entries/ABIs/assets into `apk-inspection.txt`, records resolved Unity settings in `build-config-report.txt`, and uploads **`unity-build-logs`** on every run.

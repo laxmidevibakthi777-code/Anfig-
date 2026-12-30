@@ -39,7 +39,7 @@ namespace AnimeLegends.Arena
                 Progress = 0.48f;
                 StatusMessage = "Parsing PBR textures & materials...";
                 _gltf = new GltfImport();
-                bool loaded = await _gltf.LoadGltfBinary(glbBytes, new Uri(StreamingAssetLoader.BuildUri(ArenaGlbRelativePath)));
+                bool loaded = await _gltf.LoadGltfBinary(glbBytes);
                 if (!loaded)
                 {
                     throw new InvalidOperationException("glTFast failed to parse ancient_sky_temple.glb.");

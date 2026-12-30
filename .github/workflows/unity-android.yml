@@ -15,6 +15,11 @@ on:
         required: false
         type: boolean
         default: false
+      development_build:
+        description: 'Build Development APK with extra debug symbols & profiler'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,7 +46,9 @@ jobs:
           for req in \
             unity-game/ProjectSettings/ProjectVersion.txt \
             unity-game/Packages/manifest.json \
+            unity-game/Assets/link.xml \
             unity-game/Assets/_Game/Editor/BuildSetup.cs \
+            unity-game/Assets/_Game/Scripts/Core/CrashDiagnostics.cs \
             unity-game/Assets/_Game/Scripts/Core/BootstrapController.cs \
             unity-game/Assets/_Game/Scripts/Core/ArenaSceneBootstrap.cs \
             unity-game/Assets/_Game/Scripts/Arena/ArenaLoader.cs \
@@ -172,6 +179,7 @@ jobs:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_DEVELOPMENT_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.development_build && 'true' || 'false' }}
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.enabled == 'true' && '/github/workspace/unity-game/.ci-secrets/upload.jks' || '' }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
@@ -212,6 +220,114 @@ jobs:
             echo "- SHA-256: \`$SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Inspect APK manifest, ABIs and assets
+        run: |
+          set -euo pipefail
+          APK_PATH="unity-game/build/Android/AnimeLegends-Unity.apk"
+          REPORT="unity-game/build/apk-inspection.txt"
+          mkdir -p unity-game/build
+
+          python3 - "$APK_PATH" "$REPORT" <<'PY'
+          import os, sys, zipfile
+
+          apk_path, report_path = sys.argv[1], sys.argv[2]
+          lines = []
+          lines.append("=== APK INSPECTION REPORT ===")
+          lines.append(f"APK: {apk_path}")
+          lines.append(f"File size: {os.path.getsize(apk_path):,} bytes")
+
+          assert zipfile.is_zipfile(apk_path), "Generated APK is not a valid ZIP archive!"
+
+          with zipfile.ZipFile(apk_path, "r") as z:
+              names = set(z.namelist())
+              infos = z.infolist()
+              total_uncompressed = sum(i.file_size for i in infos)
+              lines.append(f"ZIP entries: {len(infos)}")
+              lines.append(f"Uncompressed payload: {total_uncompressed:,} bytes")
+
+              required = [
+                  "AndroidManifest.xml",
+                  "classes.dex",
+                  "resources.arsc",
+                  "lib/arm64-v8a/libunity.so",
+                  "lib/arm64-v8a/libil2cpp.so",
+                  "assets/bin/Data/Managed/Metadata/global-metadata.dat",
+                  "assets/config.json",
+                  "assets/environments/ancient_sky_temple.glb",
+                  "assets/models/kairo_flame_warrior.glb",
+                  "assets/models/ryujin_storm_warrior.glb",
+                  "assets/models/soren_vanguard.glb",
+                  "assets/props/studio_pedestal.glb",
+                  "assets/props/vfx_slash.glb",
+                  "assets/props/vfx_ring.glb",
+                  "assets/props/vfx_shield.glb",
+                  "assets/props/vfx_aura.glb",
+                  "assets/ui/game_logo.jpg",
+              ]
+              lines.append("")
+              lines.append("--- Required Entry Checks ---")
+              missing = []
+              for req in required:
+                  if req in names:
+                      sz = z.getinfo(req).file_size
+                      lines.append(f"[OK]      {req} ({sz:,} bytes)")
+                  else:
+                      lines.append(f"[MISSING] {req}")
+                      missing.append(req)
+
+              # Detect ABIs & native libraries
+              abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
+              lines.append("")
+              lines.append(f"--- Native ABIs ({len(abis)}): {', '.join(abis) if abis else 'NONE'} ---")
+              for info in sorted(infos, key=lambda i: i.filename):
+                  if info.filename.startswith("lib/") and info.filename.endswith(".so"):
+                      lines.append(f"  {info.filename}: {info.file_size:,} bytes")
+
+              # Check launcher icon resources
+              icon_entries = sorted(n for n in names if n.startswith("res/") and "icon" in n.lower())
+              lines.append("")
+              lines.append(f"--- Icon Entries ({len(icon_entries)}) ---")
+              for ic in icon_entries[:20]:
+                  lines.append(f"  {ic}")
+
+          with open(report_path, "w", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n")
+
+          print("\n".join(lines))
+          if missing:
+              print(f"::error::APK missing critical entries: {', '.join(missing)}")
+              sys.exit(1)
+          PY
+
+          if command -v aapt2 >/dev/null 2>&1; then
+            echo "" >> "$REPORT"
+            echo "--- aapt2 dump badging ---" >> "$REPORT"
+            aapt2 dump badging "$APK_PATH" | head -n 60 >> "$REPORT" 2>&1 || true
+          elif command -v aapt >/dev/null 2>&1; then
+            echo "" >> "$REPORT"
+            echo "--- aapt dump badging ---" >> "$REPORT"
+            aapt dump badging "$APK_PATH" | head -n 60 >> "$REPORT" 2>&1 || true
+          else
+            echo "" >> "$REPORT"
+            echo "--- aapt/aapt2 not available on runner (disk cleanup removed /usr/local/lib/android) ---" >> "$REPORT"
+          fi
+
+          CFG_REPORT="unity-game/build/Android/build-config-report.txt"
+          {
+            echo ""
+            echo "#### APK Inspection"
+            echo '```text'
+            tail -n 35 "$REPORT"
+            echo '```'
+            if [ -f "$CFG_REPORT" ]; then
+              echo ""
+              echo "#### Unity Build Config"
+              echo '```text'
+              cat "$CFG_REPORT"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload unzipped APK for direct phone download
         uses: actions/upload-artifact@v7
         with:
@@ -229,6 +345,19 @@ jobs:
             unity-game/build/Android/AnimeLegends-Unity.apk.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload Unity build logs and inspection report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unity-build-logs
+          path: |
+            unity-game/build/apk-inspection.txt
+            unity-game/build/Android/build-config-report.txt
+            unity-game/build/**/*.log
+            unity-game/Logs/**
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Clean up temporary keystore files
         if: always()

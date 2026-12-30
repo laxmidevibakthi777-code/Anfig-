@@ -41,24 +41,48 @@ namespace AnimeLegends.UI
 
         private async void Start()
         {
-            PlayerSessionState.ApplyAllSettings();
-            _previewFighterId = PlayerSessionState.SelectedFighterId;
+            CrashDiagnostics.LogStep("MainMenuController.Start started");
+            try
+            {
+                PlayerSessionState.ApplyAllSettings();
+                _previewFighterId = PlayerSessionState.SelectedFighterId;
 
-            EnsureEventSystem();
+                EnsureEventSystem();
 
-            var rigGo = new GameObject("HeroShowcaseRig");
-            rigGo.transform.SetParent(transform, false);
-            _showcase = rigGo.AddComponent<HeroShowcaseRig>();
-            _showcase.InitializeStudioCamera();
+                var rigGo = new GameObject("HeroShowcaseRig");
+                rigGo.transform.SetParent(transform, false);
+                _showcase = rigGo.AddComponent<HeroShowcaseRig>();
+                _showcase.InitializeStudioCamera();
 
-            BuildUi();
-            BindMultiplayerEvents();
-            ShowPanel(_homePanel, 0.56f);
+                BuildUi();
+                BindMultiplayerEvents();
+                ShowPanel(_homePanel, 0.56f);
+                CrashDiagnostics.LogStep("MainMenuController UI ready");
+            }
+            catch (Exception ex)
+            {
+                CrashDiagnostics.ReportFatal("MainMenuController.Start", ex);
+                return;
+            }
 
-            // Load real 3D studio pedestal, hero GLB, and game logo asynchronously
-            _ = _showcase.LoadPedestalAsync();
-            _ = _showcase.ShowFighterAsync(_previewFighterId);
-            await LoadLogoAsync();
+            // Yield two frames so Android graphics context & UI surface settle before glTFast runs
+            await System.Threading.Tasks.Task.Yield();
+            await System.Threading.Tasks.Task.Yield();
+
+            try
+            {
+                await LoadLogoAsync();
+                if (_showcase != null)
+                {
+                    await _showcase.LoadPedestalAsync();
+                    await _showcase.ShowFighterAsync(_previewFighterId);
+                }
+                CrashDiagnostics.LogStep("MainMenuController 3D showcase loaded");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[MainMenuController] Non-fatal showcase load issue: {ex.Message}");
+            }
         }
 
         private void BindMultiplayerEvents()

@@ -1,0 +1,24 @@
+<linker>
+  <!-- Preserve game code and DTOs serialized via Newtonsoft.Json -->
+  <assembly fullname="Assembly-CSharp" preserve="all"/>
+
+  <!-- Preserve glTFast runtime GLB loading, PBR shaders, meshes, and animation -->
+  <assembly fullname="glTFast" preserve="all"/>
+  <assembly fullname="glTFast.Export" preserve="all" ignoreIfMissing="1"/>
+  <assembly fullname="glTFast.dots" preserve="all" ignoreIfMissing="1"/>
+  <assembly fullname="Unity.glTFast" preserve="all" ignoreIfMissing="1"/>
+
+  <!-- Preserve Newtonsoft.Json reflection deserialization for WebSocket packets -->
+  <assembly fullname="Newtonsoft.Json" preserve="all"/>
+
+  <!-- Preserve Unity Input System & UI -->
+  <assembly fullname="Unity.InputSystem" preserve="all"/>
+  <assembly fullname="UnityEngine.UI" preserve="all"/>
+  <assembly fullname="UnityEngine.AnimationModule" preserve="all"/>
+  <assembly fullname="UnityEngine.AudioModule" preserve="all"/>
+  <assembly fullname="UnityEngine.UnityWebRequestModule" preserve="all"/>
+  <assembly fullname="UnityEngine.UnityWebRequestTextureModule" preserve="all"/>
+  <assembly fullname="UnityEngine.ImageConversionModule" preserve="all"/>
+  <assembly fullname="UnityEngine.TextRenderingModule" preserve="all"/>
+  <assembly fullname="Unity.RenderPipelines.Universal.Runtime" preserve="all"/>
+</linker>

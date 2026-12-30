@@ -57,9 +57,7 @@ namespace AnimeLegends.Networking
 
             byte[] glbBytes = await StreamingAssetLoader.LoadBytesAsync(Profile.GlbRelativePath);
             var gltf = new GltfImport();
-            bool ok = await gltf.LoadGltfBinary(
-                glbBytes,
-                new Uri(StreamingAssetLoader.BuildUri(Profile.GlbRelativePath)));
+            bool ok = await gltf.LoadGltfBinary(glbBytes);
             if (!ok)
             {
                 gltf.Dispose();

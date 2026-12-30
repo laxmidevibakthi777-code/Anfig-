@@ -76,14 +76,22 @@ namespace AnimeLegends.Editor
                     throw new InvalidOperationException("No enabled scenes found in EditorBuildSettings.");
                 }
 
+                bool devBuild = string.Equals(
+                    Environment.GetEnvironmentVariable("UNITY_DEVELOPMENT_BUILD"),
+                    "true",
+                    StringComparison.OrdinalIgnoreCase);
+
                 var options = new BuildPlayerOptions
                 {
                     scenes = scenes,
                     locationPathName = outputPath,
                     target = BuildTarget.Android,
                     targetGroup = BuildTargetGroup.Android,
-                    options = BuildOptions.None
+                    options = devBuild ? (BuildOptions.Development | BuildOptions.ConnectWithProfiler) : BuildOptions.None
                 };
+
+                Debug.Log($"[AnimeLegends] Build options: devBuild={devBuild}, scenes=[{string.Join(", ", scenes)}]");
+                WriteBuildConfigReport(outputDir, scenes, devBuild);
 
                 Debug.Log($"[AnimeLegends] Starting Android APK build -> {outputPath}");
                 BuildReport report = BuildPipeline.BuildPlayer(options);
@@ -147,6 +155,11 @@ namespace AnimeLegends.Editor
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(NamedBuildTargetFromAndroid(), ScriptingImplementation.IL2CPP);
 
+            // Use classic UnityPlayerActivity for broad Unity 6 Android compatibility
+            // (GameActivity can cause immediate startup crashes on some devices/packages).
+            PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
+            PlayerSettings.Android.optimizedFramePacing = false;
+
             // Lock to landscape orientation
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;
@@ -154,10 +167,15 @@ namespace AnimeLegends.Editor
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
 
-            // Color space & graphics APIs for mobile URP
+            // Prefer OpenGL ES 3 on Android to avoid Vulkan driver SIGSEGV crashes on startup
+            // across mid-range Mali / MediaTek / older Adreno devices.
             PlayerSettings.colorSpace = ColorSpace.Linear;
-            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, true);
-            PlayerSettings.stripEngineCode = true;
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
+
+            // Prevent IL2CPP from stripping runtime glTFast, Newtonsoft.Json DTOs, and WebRequest modules
+            PlayerSettings.stripEngineCode = false;
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTargetFromAndroid(), ManagedStrippingLevel.Minimal);
 
             // Enable both Unity Input System (for InputSystemUIInputModule/Keyboard) and legacy fallback
             UnityEngine.Object[] psAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
@@ -246,7 +264,7 @@ namespace AnimeLegends.Editor
                 urpAsset.renderScale = 1.0f;
                 urpAsset.shadowDistance = 35f;
                 urpAsset.supportsHDR = false;
-                urpAsset.msaaSampleCount = 2;
+                urpAsset.msaaSampleCount = 1;
                 AssetDatabase.CreateAsset(urpAsset, UrpAssetPath);
             }
 
@@ -337,6 +355,45 @@ namespace AnimeLegends.Editor
                 }
             }
             return DefaultApkPath;
+        }
+
+        private static void WriteBuildConfigReport(string outputDir, string[] scenes, bool devBuild)
+        {
+            try
+            {
+                string dir = string.IsNullOrEmpty(outputDir) ? "." : outputDir;
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                var nbt = NamedBuildTargetFromAndroid();
+                GraphicsDeviceType[] apis = PlayerSettings.GetGraphicsAPIs(BuildTarget.Android);
+                string apiList = apis != null && apis.Length > 0
+                    ? string.Join(", ", apis)
+                    : "default";
+
+                string report =
+                    $"UnityVersion: {Application.unityVersion}\n" +
+                    $"ApplicationId: {PlayerSettings.GetApplicationIdentifier(nbt)}\n" +
+                    $"Version: {PlayerSettings.bundleVersion} (code {PlayerSettings.Android.bundleVersionCode})\n" +
+                    $"MinSdk: {PlayerSettings.Android.minSdkVersion}\n" +
+                    $"TargetSdk: {PlayerSettings.Android.targetSdkVersion}\n" +
+                    $"Architectures: {PlayerSettings.Android.targetArchitectures}\n" +
+                    $"ScriptingBackend: {PlayerSettings.GetScriptingBackend(nbt)}\n" +
+                    $"ApplicationEntry: {PlayerSettings.Android.applicationEntry}\n" +
+                    $"OptimizedFramePacing: {PlayerSettings.Android.optimizedFramePacing}\n" +
+                    $"ColorSpace: {PlayerSettings.colorSpace}\n" +
+                    $"GraphicsAPIs: {apiList}\n" +
+                    $"StripEngineCode: {PlayerSettings.stripEngineCode}\n" +
+                    $"ManagedStrippingLevel: {PlayerSettings.GetManagedStrippingLevel(nbt)}\n" +
+                    $"DevelopmentBuild: {devBuild}\n" +
+                    $"Scenes: {string.Join(", ", scenes)}\n";
+
+                string path = Path.Combine(dir, "build-config-report.txt");
+                File.WriteAllText(path, report);
+                Debug.Log($"[AnimeLegends] Wrote build config report -> {path}\n{report}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[AnimeLegends] Could not write build-config-report.txt: {ex.Message}");
+            }
         }
 
         private static void EnsureDirectory(string assetRelativePath)

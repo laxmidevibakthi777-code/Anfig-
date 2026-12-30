@@ -78,7 +78,7 @@ namespace AnimeLegends.UI
             {
                 byte[] bytes = await StreamingAssetLoader.LoadBytesAsync(PedestalPath);
                 _pedestalGltf = new GltfImport();
-                if (await _pedestalGltf.LoadGltfBinary(bytes, new Uri(StreamingAssetLoader.BuildUri(PedestalPath))))
+                if (await _pedestalGltf.LoadGltfBinary(bytes))
                 {
                     var pedestalObj = new GameObject("StudioPedestal");
                     pedestalObj.transform.SetParent(_turntable, false);
@@ -101,7 +101,7 @@ namespace AnimeLegends.UI
                 byte[] bytes = await StreamingAssetLoader.LoadBytesAsync(profile.GlbRelativePath);
 
                 var nextGltf = new GltfImport();
-                bool ok = await nextGltf.LoadGltfBinary(bytes, new Uri(StreamingAssetLoader.BuildUri(profile.GlbRelativePath)));
+                bool ok = await nextGltf.LoadGltfBinary(bytes);
                 if (!ok)
                 {
                     nextGltf.Dispose();
