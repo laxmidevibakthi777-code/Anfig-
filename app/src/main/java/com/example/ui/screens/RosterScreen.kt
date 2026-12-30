@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
@@ -117,6 +118,7 @@ fun RosterScreen(
 
     var selectedAnimIdx by remember { mutableIntStateOf(0) }
     var modelLoaded by remember { mutableStateOf(false) }
+    var loadedAnimNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var renderError by remember { mutableStateOf<String?>(null) }
 
     val rightPaneScroll = rememberScrollState()
@@ -129,6 +131,7 @@ fun RosterScreen(
 
     LaunchedEffect(activeFighter.id) {
         modelLoaded = false
+        loadedAnimNames = emptyList()
         renderError = null
         selectedAnimIdx = 0
         rightPaneScroll.scrollTo(0)
@@ -165,9 +168,13 @@ fun RosterScreen(
                     deviceSpecs = deviceSpecs,
                     selectedAnimIdx = selectedAnimIdx,
                     modelLoaded = modelLoaded,
+                    loadedAnimNames = loadedAnimNames,
                     renderError = renderError,
                     onAnimSelect = { selectedAnimIdx = it },
-                    onModelLoaded = { modelLoaded = true },
+                    onModelLoaded = { animNames ->
+                        modelLoaded = true
+                        loadedAnimNames = animNames
+                    },
                     onError = { renderError = it },
                     modifier = Modifier
                         .weight(0.54f)
@@ -185,7 +192,9 @@ fun RosterScreen(
                     FighterSelectHeader(activeFighter = activeFighter, accent = accent, elementIcon = elementIcon)
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         GameCatalog.fighters.forEach { fighter ->
@@ -193,7 +202,7 @@ fun RosterScreen(
                                 fighter = fighter,
                                 isSelected = fighter.id == activeFighter.id,
                                 onSelect = { onSelectFighter(fighter.id) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.widthIn(min = 136.dp, max = 166.dp),
                             )
                         }
                     }
@@ -217,7 +226,9 @@ fun RosterScreen(
                 FighterSelectHeader(activeFighter = activeFighter, accent = accent, elementIcon = elementIcon)
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     GameCatalog.fighters.forEach { fighter ->
@@ -225,7 +236,7 @@ fun RosterScreen(
                             fighter = fighter,
                             isSelected = fighter.id == activeFighter.id,
                             onSelect = { onSelectFighter(fighter.id) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.widthIn(min = 136.dp, max = 166.dp),
                         )
                     }
                 }
@@ -238,9 +249,13 @@ fun RosterScreen(
                     deviceSpecs = deviceSpecs,
                     selectedAnimIdx = selectedAnimIdx,
                     modelLoaded = modelLoaded,
+                    loadedAnimNames = loadedAnimNames,
                     renderError = renderError,
                     onAnimSelect = { selectedAnimIdx = it },
-                    onModelLoaded = { modelLoaded = true },
+                    onModelLoaded = { animNames ->
+                        modelLoaded = true
+                        loadedAnimNames = animNames
+                    },
                     onError = { renderError = it },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -309,9 +324,10 @@ private fun FighterStageViewport(
     deviceSpecs: DeviceSpecs,
     selectedAnimIdx: Int,
     modelLoaded: Boolean,
+    loadedAnimNames: List<String>,
     renderError: String?,
     onAnimSelect: (Int) -> Unit,
-    onModelLoaded: () -> Unit,
+    onModelLoaded: (List<String>) -> Unit,
     onError: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -330,7 +346,7 @@ private fun FighterStageViewport(
                     isPlaying = true,
                     playbackSpeed = 1.0f,
                     cameraResetToken = 0,
-                    onModelLoaded = { onModelLoaded() },
+                    onModelLoaded = { loaded -> onModelLoaded(loaded.animationNames) },
                     onError = onError,
                     onPerfStats = {},
                     modifier = Modifier.fillMaxSize(),
@@ -430,26 +446,55 @@ private fun FighterStageViewport(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                previewClips.forEach { clip ->
-                    val active = selectedAnimIdx == clip.index
-                    Surface(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable { onAnimSelect(clip.index) }
-                            .testTag("preview_clip_${clip.label.lowercase()}"),
-                        color = if (active) accent else ObsidianVoid.copy(alpha = 0.80f),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, if (active) ImperialGold else ObsidianBorder),
-                    ) {
-                        Text(
-                            text = clip.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            ),
-                            color = if (active) ObsidianVoid else TextPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
+                if (fighter.animationClipsRequired.size >= 14) {
+                    previewClips.forEach { clip ->
+                        val active = selectedAnimIdx == clip.index
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { onAnimSelect(clip.index) }
+                                .testTag("preview_clip_${clip.label.lowercase()}"),
+                            color = if (active) accent else ObsidianVoid.copy(alpha = 0.80f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, if (active) ImperialGold else ObsidianBorder),
+                        ) {
+                            Text(
+                                text = clip.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (active) ObsidianVoid else TextPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
                     }
+                } else if (loadedAnimNames.isNotEmpty()) {
+                    loadedAnimNames.forEachIndexed { idx, clipName ->
+                        val active = selectedAnimIdx == idx
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { onAnimSelect(idx) }
+                                .testTag("preview_clip_custom_$idx"),
+                            color = if (active) accent else ObsidianVoid.copy(alpha = 0.80f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, if (active) ImperialGold else ObsidianBorder),
+                        ) {
+                            Text(
+                                text = clipName.uppercase().replace("_", " "),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (active) ObsidianVoid else TextPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                } else {
+                    StatusPill(
+                        label = "COMBAT STANCE · PROCEDURAL ARENA MOTION",
+                        accentColor = accent,
+                    )
                 }
             }
         }

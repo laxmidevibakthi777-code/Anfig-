@@ -365,11 +365,15 @@ fun ModelViewerScreen(
                 )
 
                 // Animation Clip Selector
-                val anims = telemetry?.animationNames ?: listOf(
-                    "idle", "walk", "run", "turn", "punch", "kick", "block",
-                    "dodge", "jump", "landing", "hit_react", "knockback",
-                    "special", "victory", "defeat",
-                )
+                val anims = telemetry?.animationNames ?: if (activeFighter.animationClipsRequired.size >= 14) {
+                    listOf(
+                        "idle", "walk", "run", "turn", "punch", "kick", "block",
+                        "dodge", "jump", "landing", "hit_react", "knockback",
+                        "special", "victory", "defeat",
+                    )
+                } else {
+                    emptyList()
+                }
                 if (anims.isNotEmpty()) {
                     Row(
                         modifier = Modifier
@@ -403,6 +407,12 @@ fun ModelViewerScreen(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                } else if (telemetry != null) {
+                    StatusPill(
+                        label = "PROCEDURAL COMBAT STANCE · REACTIVE ARENA MOTION",
+                        accentColor = ImperialGold,
+                    )
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
@@ -495,17 +505,20 @@ fun ModelViewerScreen(
 
                 // Quick Fighter Rig Switcher
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     GameCatalog.fighters.forEach { fighter ->
                         val active = customSource == null && fighter.id == activeFighter.id
                         Surface(
                             modifier = Modifier
-                                .weight(1f)
+                                .widthIn(min = 90.dp)
                                 .heightIn(min = 48.dp)
                                 .clickable {
                                     customSource = null
+                                    telemetry = null
                                     renderError = null
                                     selectedAnimIdx = 0
                                     onSelectFighter(fighter.id)
@@ -519,7 +532,7 @@ fun ModelViewerScreen(
                             ),
                         ) {
                             Box(
-                                modifier = Modifier.padding(vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(

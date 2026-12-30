@@ -29,7 +29,8 @@
 
     <!-- Game Modes -->
     <string name="modes_title">GAME MODES</string>
-    <string name="modes_subtitle">Choose your battle mode in Sakura Sky Citadel</string>
+    <string name="modes_subtitle">Choose your battle arena and combat mode</string>
+    <string name="modes_arena_section">BATTLE ARENA MAP</string>
 
     <!-- Settings -->
     <string name="settings_title">SETTINGS</string>

@@ -72,4 +72,5 @@ data class GameSettings(
     val playerCallsign: String = "StrikerZero",
     val selectedRegion: MatchRegion = MatchRegion.ASIA_SE,
     val selectedFighterId: String = "kairo",
+    val selectedArenaId: String = "sakura_citadel",
 )

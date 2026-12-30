@@ -22,6 +22,18 @@ object ArenaWorld {
 
     const val FIGHTER_RADIUS = 0.48f
 
+    @Volatile
+    var activeArenaId: String = "sakura_citadel"
+        private set
+
+    fun setActiveArena(arenaId: String) {
+        activeArenaId = when (arenaId.trim().lowercase()) {
+            "chinese_palace", "chinese-palace-hall", "palace" -> "chinese_palace"
+            "metro_skyline", "anime_metro_skyline", "city" -> "metro_skyline"
+            else -> "sakura_citadel"
+        }
+    }
+
     enum class Zone(val label: String) {
         CENTRAL_PLAZA("CENTRAL PLAZA"),
         WEST_BRIDGE("CRIMSON BRIDGE"),
@@ -80,8 +92,46 @@ object ArenaWorld {
         return base + sin(clamped * PI).toFloat() * (crest - mid)
     }
 
-    /** Exact walkable check mirroring the geometry generated in generate_sakura_citadel.py. */
+    private val palaceCircleObstacles = listOf(
+        CircleCollider(-9.5f, -9.0f, 0.52f),
+        CircleCollider(9.5f, -9.0f, 0.52f),
+        CircleCollider(-9.5f, 9.0f, 0.52f),
+        CircleCollider(9.5f, 9.0f, 0.52f),
+    )
+
+    private val metroCircleObstacles = listOf(
+        CircleCollider(-9.5f, -9.5f, 0.62f),
+        CircleCollider(9.5f, -9.5f, 0.62f),
+        CircleCollider(-9.5f, 9.5f, 0.62f),
+        CircleCollider(9.5f, 9.5f, 0.62f),
+    )
+
+    private fun currentCircleObstacles(): List<CircleCollider> = when (activeArenaId) {
+        "chinese_palace" -> palaceCircleObstacles
+        "metro_skyline" -> metroCircleObstacles
+        else -> circleObstacles
+    }
+
+    private fun currentBoxObstacles(): List<BoxCollider> = when (activeArenaId) {
+        "chinese_palace" -> listOf(BoxCollider(-10.5f, 10.5f, -19.5f, -14.2f))
+        "metro_skyline" -> emptyList()
+        else -> boxObstacles
+    }
+
+    /** Exact walkable check mirroring the active 3D arena geometry. */
     fun isWalkable(x: Float, z: Float, margin: Float = 0.0f): Boolean {
+        if (activeArenaId == "chinese_palace") {
+            if (x in (-13.4f + margin)..(13.4f - margin) && z in (-10.9f + margin)..(12.4f - margin)) {
+                return true
+            }
+            if (x in (-7.1f + margin)..(7.1f - margin) && z in (-14.1f + margin)..(-10.7f - margin)) {
+                return true
+            }
+            return false
+        }
+        if (activeArenaId == "metro_skyline") {
+            return x in (-11.1f + margin)..(11.1f - margin) && z in (-11.1f + margin)..(11.1f - margin)
+        }
         // Central octagonal plaza (approximated with apothem 7.10 m inside railings)
         val ap = 7.05f - margin
         val diag = (ap * 1.4142f)
@@ -124,50 +174,69 @@ object ArenaWorld {
     }
 
     /** Returns the named map region containing world coordinate (x, z). */
-    fun zoneAt(x: Float, z: Float): Zone = when {
-        z < -10.8f -> Zone.NORTH_SANCTUARY
-        z < -6.8f && abs(x) <= 2.9f -> Zone.NORTH_STAIRS
-        x < -10.8f -> Zone.WEST_SAKURA_TERRACE
-        x < -6.8f && abs(z) <= 2.0f -> Zone.WEST_BRIDGE
-        x > 10.8f -> Zone.EAST_AUTUMN_TERRACE
-        x > 6.8f && abs(z) <= 2.0f -> Zone.EAST_BRIDGE
-        z > 9.6f -> Zone.SOUTH_COURTYARD
-        z > 6.8f && abs(x) <= 2.9f -> Zone.SOUTH_STAIRS
-        else -> Zone.CENTRAL_PLAZA
+    fun zoneAt(x: Float, z: Float): Zone = when (activeArenaId) {
+        "chinese_palace" -> when {
+            z < -11.5f -> Zone.NORTH_SANCTUARY
+            z < -9.8f -> Zone.NORTH_STAIRS
+            else -> Zone.CENTRAL_PLAZA
+        }
+        "metro_skyline" -> Zone.CENTRAL_PLAZA
+        else -> when {
+            z < -10.8f -> Zone.NORTH_SANCTUARY
+            z < -6.8f && abs(x) <= 2.9f -> Zone.NORTH_STAIRS
+            x < -10.8f -> Zone.WEST_SAKURA_TERRACE
+            x < -6.8f && abs(z) <= 2.0f -> Zone.WEST_BRIDGE
+            x > 10.8f -> Zone.EAST_AUTUMN_TERRACE
+            x > 6.8f && abs(z) <= 2.0f -> Zone.EAST_BRIDGE
+            z > 9.6f -> Zone.SOUTH_COURTYARD
+            z > 6.8f && abs(x) <= 2.9f -> Zone.SOUTH_STAIRS
+            else -> Zone.CENTRAL_PLAZA
+        }
     }
 
     /** Smoothly samples ground elevation Y for character grounding at world (x, z). */
-    fun sampleGroundHeight(x: Float, z: Float): Float = when {
-        // West Crimson Arched Bridge: x from -6.8 (y=0.0) -> -10.8 (y=0.28), crest 0.58
-        x in -10.8f..-6.8f && abs(z) <= 1.9f -> {
-            val t = (-6.8f - x) / 4.0f
-            bridgeArchY(t, 0.0f, 0.28f, 0.58f)
+    fun sampleGroundHeight(x: Float, z: Float): Float = when (activeArenaId) {
+        "chinese_palace" -> when {
+            z < -11.8f -> 0.85f
+            z in -11.8f..-9.8f && abs(x) <= 8.5f -> {
+                val t = ((-9.8f - z) / 2.0f).coerceIn(0f, 1f)
+                t * 0.85f
+            }
+            else -> 0.0f
         }
-        // West Sakura Terrace
-        x < -10.8f -> 0.28f
-        // East Jade Arched Bridge: x from 6.8 (y=0.0) -> 10.8 (y=0.28), crest 0.58
-        x in 6.8f..10.8f && abs(z) <= 1.9f -> {
-            val t = (x - 6.8f) / 4.0f
-            bridgeArchY(t, 0.0f, 0.28f, 0.58f)
+        "metro_skyline" -> 0.0f
+        else -> when {
+            // West Crimson Arched Bridge: x from -6.8 (y=0.0) -> -10.8 (y=0.28), crest 0.58
+            x in -10.8f..-6.8f && abs(z) <= 1.9f -> {
+                val t = (-6.8f - x) / 4.0f
+                bridgeArchY(t, 0.0f, 0.28f, 0.58f)
+            }
+            // West Sakura Terrace
+            x < -10.8f -> 0.28f
+            // East Jade Arched Bridge: x from 6.8 (y=0.0) -> 10.8 (y=0.28), crest 0.58
+            x in 6.8f..10.8f && abs(z) <= 1.9f -> {
+                val t = (x - 6.8f) / 4.0f
+                bridgeArchY(t, 0.0f, 0.28f, 0.58f)
+            }
+            // East Autumn Terrace
+            x > 10.8f -> 0.28f
+            // North Grand Staircase: z from -6.8 (y=0.0) -> -10.8 (y=1.35)
+            z in -10.8f..-6.8f && abs(x) <= 2.9f -> {
+                val t = ((-6.8f - z) / 4.0f).coerceIn(0f, 1f)
+                t * 1.35f
+            }
+            // North Upper Sky Sanctuary
+            z < -10.8f -> 1.35f
+            // South Stepped Approach: z from 6.8 (y=0.0) -> 9.6 (y=-0.32)
+            z in 6.8f..9.6f && abs(x) <= 2.9f -> {
+                val t = ((z - 6.8f) / 2.8f).coerceIn(0f, 1f)
+                -0.32f * t
+            }
+            // South Courtyard
+            z > 9.6f -> -0.32f
+            // Central Octagonal Tournament Plaza
+            else -> 0.0f
         }
-        // East Autumn Terrace
-        x > 10.8f -> 0.28f
-        // North Grand Staircase: z from -6.8 (y=0.0) -> -10.8 (y=1.35)
-        z in -10.8f..-6.8f && abs(x) <= 2.9f -> {
-            val t = ((-6.8f - z) / 4.0f).coerceIn(0f, 1f)
-            t * 1.35f
-        }
-        // North Upper Sky Sanctuary
-        z < -10.8f -> 1.35f
-        // South Stepped Approach: z from 6.8 (y=0.0) -> 9.6 (y=-0.32)
-        z in 6.8f..9.6f && abs(x) <= 2.9f -> {
-            val t = ((z - 6.8f) / 2.8f).coerceIn(0f, 1f)
-            -0.32f * t
-        }
-        // South Courtyard
-        z > 9.6f -> -0.32f
-        // Central Octagonal Tournament Plaza
-        else -> 0.0f
     }
 
     /**
@@ -207,7 +276,7 @@ object ArenaWorld {
         }
 
         // 2. Push out of circular obstacles (lanterns, pillars, statues, boulders)
-        for (c in circleObstacles) {
+        for (c in currentCircleObstacles()) {
             val dx = rx - c.cx
             val dz = rz - c.cz
             val minD = c.radius + radius
@@ -225,7 +294,7 @@ object ArenaWorld {
         }
 
         // 3. Push out of rectangular building footprints (shrines, pagoda, dojo)
-        for (b in boxObstacles) {
+        for (b in currentBoxObstacles()) {
             val closestX = max(b.minX, min(rx, b.maxX))
             val closestZ = max(b.minZ, min(rz, b.maxZ))
             val dx = rx - closestX
@@ -265,12 +334,13 @@ object ArenaWorld {
         // Stay comfortably inside the 48m sky dome
         if (x * x + z * z > 41.5f * 41.5f) return true
 
-        // Solid architectural buildings (pagoda, shrines)
+        // Solid architectural buildings (pagoda, shrines, palace hall)
         val boxPad = 0.62f
-        for (i in boxObstacles.indices) {
-            val b = boxObstacles[i]
-            val obsHeight = if (i == 2) 9.2f else 4.6f // North grand pagoda vs flank shrines
-            val baseFloor = if (i == 2) 1.35f else 0.28f
+        val activeBoxes = currentBoxObstacles()
+        for (i in activeBoxes.indices) {
+            val b = activeBoxes[i]
+            val obsHeight = if (activeArenaId == "chinese_palace") 16.0f else if (i == 2) 9.2f else 4.6f
+            val baseFloor = if (activeArenaId == "chinese_palace") 0.0f else if (i == 2) 1.35f else 0.28f
             if (x in (b.minX - boxPad)..(b.maxX + boxPad) &&
                 z in (b.minZ - boxPad)..(b.maxZ + boxPad) &&
                 y < baseFloor + obsHeight
@@ -280,12 +350,12 @@ object ArenaWorld {
         }
 
         // Giant guardian statues, Torii pillars, and terrace boulders
-        for (c in circleObstacles) {
+        for (c in currentCircleObstacles()) {
             val (obsHeight, baseFloor) = when {
                 c.radius >= 1.4f -> 5.6f to 1.35f // Twin colossal guardian fist statues
                 c.radius >= 1.0f -> 3.0f to 0.28f // Large rocks
                 abs(c.cx) == 2.6f && c.cz < -10f -> 5.2f to 1.35f // Torii gate pillars
-                else -> continue // Low lanterns don't block high camera sightlines
+                else -> continue // Low lanterns/beacons don't block high camera sightlines
             }
             val padR = c.radius + 0.55f
             val dx = x - c.cx

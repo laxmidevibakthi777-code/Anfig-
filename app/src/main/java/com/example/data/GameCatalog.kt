@@ -76,9 +76,42 @@ data class AssetRequirement(
     val detail: String,
 )
 
+data class ArenaMapBlueprint(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val assetPath: String,
+    val description: String,
+)
+
 object GameCatalog {
+    const val defaultArenaId: String = "sakura_citadel"
     val arenaMapPath: String = "environments/ancient_sky_temple.glb"
     val arenaMapName: String = "SAKURA SKY CITADEL"
+
+    val arenas: List<ArenaMapBlueprint> = listOf(
+        ArenaMapBlueprint(
+            id = "sakura_citadel",
+            name = "SAKURA SKY CITADEL",
+            subtitle = "Ancient Floating Sanctuary & Arched Bridges",
+            assetPath = "environments/ancient_sky_temple.glb",
+            description = "Multi-elevation stone tournament plaza flanked by crimson & jade bridges, sakura shrines, and sky sanctuary.",
+        ),
+        ArenaMapBlueprint(
+            id = "chinese_palace",
+            name = "IMPERIAL PALACE HALL",
+            subtitle = "Grand Courtyard & Lacquer Columns",
+            assetPath = "environments/chinese_palace_hall.glb",
+            description = "Monumental traditional Chinese Palace Hall overlooking an expansive imperial marble tournament courtyard.",
+        ),
+        ArenaMapBlueprint(
+            id = "metro_skyline",
+            name = "ANIME METRO SKYLINE",
+            subtitle = "Neon Rooftop Deck & Illuminated Towers",
+            assetPath = "environments/anime_metro_skyline.glb",
+            description = "High-altitude city rooftop helipad arena surrounded by realistic towers and glowing anime skyscraper facades.",
+        ),
+    )
 
     private val coreAnimations = listOf(
         "idle",
@@ -270,6 +303,177 @@ object GameCatalog {
                 ultimateReach = 4.3f,
             ),
         ),
+        FighterBlueprint(
+            id = "hina",
+            name = "HINA",
+            codename = "THE SAKURA SCHOLAR",
+            archetype = "Frost Tactician",
+            element = FighterElement.FROST,
+            rigAssetPath = "models/hina_sakura_blade.glb",
+            assetPath = "app/src/main/assets/models/hina_sakura_blade.glb",
+            targetRigBones = 185,
+            attackRating = 85,
+            speedRating = 91,
+            defenseRating = 84,
+            pbrMapsRequired = listOf("Hair Stylized PBR", "Outfit Texture", "Glasses Rim", "Face & Eyes"),
+            animationClipsRequired = listOf("procedural_stance"),
+            notes = "Full 3D anime character (44K tris, 185-bone armature, glasses & stylized unlit shading) equipped with reactive kinetic lunge & dodge combat motion.",
+            abilities = listOf(
+                "3-Hit Frost Prism — precision swift strikes & aerial slice",
+                "Charged Glacial Spike — piercing crystal guard-breaker",
+                "Crystal Bloom Special — rapid dash burst (30 energy)",
+                "Astral Lens Shield — crisp barrier with +12% agility",
+            ),
+            isSkinnedMesh = true,
+            combatProfile = FighterCombatProfile(
+                id = "hina",
+                walkSpeed = 2.75f,
+                runSpeed = 5.70f,
+                sprintSpeed = 7.95f,
+                acceleration = 30f,
+                deceleration = 24f,
+                jumpVelocity = 8.6f,
+                dodgeSpeed = 10.8f,
+                dodgeCooldownSec = 0.60f,
+                jabDamage = 86,
+                combo2Damage = 104,
+                combo3Damage = 136,
+                kickDamage = 124,
+                chargedDamage = 202,
+                aerialDamage = 132,
+                attackReach = 2.10f,
+                attackSpeedScale = 1.15f,
+                specialName = "CRYSTAL BLOOM",
+                specialCost = 30f,
+                specialCooldownSec = 2.5f,
+                specialDamage = 196,
+                specialReach = 3.15f,
+                specialLungeSpeed = 6.9f,
+                shieldName = "ASTRAL LENS",
+                shieldCooldownSec = 6.0f,
+                shieldDurationSec = 2.5f,
+                shieldChipFactor = 0.08f,
+                shieldReflectDamage = 18,
+                shieldSpeedBoost = 1.12f,
+                ultimateName = "PRISM NOVA",
+                ultimateDamage = 335,
+                ultimateReach = 4.3f,
+            ),
+        ),
+        FighterBlueprint(
+            id = "haruka",
+            name = "HARUKA",
+            codename = "THE MECHA VALKYRIE",
+            archetype = "Cyber Storm Ace",
+            element = FighterElement.STORM,
+            rigAssetPath = "models/haruka_mecha_valkyrie.glb",
+            assetPath = "app/src/main/assets/models/haruka_mecha_valkyrie.glb",
+            targetRigBones = 53,
+            attackRating = 91,
+            speedRating = 95,
+            defenseRating = 82,
+            pbrMapsRequired = listOf("Mecha Armor PBR", "Emissive Visor", "Expressive Face & Hair"),
+            animationClipsRequired = listOf("Take 01"),
+            notes = "53-bone rigged cyber-armor anime fighter (31.7K tris, emissive armor accents, Take 01 skeletal clip + procedural battle lunges).",
+            abilities = listOf(
+                "3-Hit Overboost Combo — relentless turbo rush",
+                "Charged Railbreaker — armored photon impact",
+                "Valkyrie Surge Special — high-speed storm cleave",
+                "Aegis Thruster Shield — agile shield with speed boost",
+            ),
+            isSkinnedMesh = true,
+            combatProfile = FighterCombatProfile(
+                id = "haruka",
+                walkSpeed = 2.95f,
+                runSpeed = 6.10f,
+                sprintSpeed = 8.50f,
+                acceleration = 35f,
+                deceleration = 26f,
+                jumpVelocity = 9.0f,
+                dodgeSpeed = 11.8f,
+                dodgeCooldownSec = 0.50f,
+                jabDamage = 88,
+                combo2Damage = 105,
+                combo3Damage = 138,
+                kickDamage = 128,
+                chargedDamage = 208,
+                aerialDamage = 136,
+                attackReach = 2.15f,
+                attackSpeedScale = 1.22f,
+                specialName = "VALKYRIE SURGE",
+                specialCost = 30f,
+                specialCooldownSec = 2.4f,
+                specialDamage = 202,
+                specialReach = 3.25f,
+                specialLungeSpeed = 7.6f,
+                shieldName = "THRUSTER AEGIS",
+                shieldCooldownSec = 5.6f,
+                shieldDurationSec = 2.3f,
+                shieldChipFactor = 0.10f,
+                shieldReflectDamage = 20,
+                shieldSpeedBoost = 1.18f,
+                ultimateName = "ORBITAL VORTEX",
+                ultimateDamage = 340,
+                ultimateReach = 4.4f,
+            ),
+        ),
+        FighterBlueprint(
+            id = "aiko",
+            name = "AIKO",
+            codename = "THE ACADEMY CHAMPION",
+            archetype = "Solar Martial Striker",
+            element = FighterElement.SOLAR,
+            rigAssetPath = "models/aiko_school_striker.glb",
+            assetPath = "app/src/main/assets/models/aiko_school_striker.glb",
+            targetRigBones = 1,
+            attackRating = 93,
+            speedRating = 88,
+            defenseRating = 85,
+            pbrMapsRequired = listOf("High-Res Albedo", "ORM", "Emissive", "Normal"),
+            animationClipsRequired = listOf("procedural_stance"),
+            notes = "Ultra-detailed 3D anime high-school martial artist (308K tris, full PBR + normal + emissive maps) with explosive close-quarters strikes.",
+            abilities = listOf(
+                "3-Hit Crimson Flash — crisp academy martial rush",
+                "Charged Meteor Palm — heavy guard-crush strike",
+                "Rising Phoenix Special — high-damage forward burst",
+                "Golden Guard Shield — flame counter-barrier",
+            ),
+            isSkinnedMesh = false,
+            combatProfile = FighterCombatProfile(
+                id = "aiko",
+                walkSpeed = 2.70f,
+                runSpeed = 5.55f,
+                sprintSpeed = 7.75f,
+                acceleration = 29f,
+                deceleration = 23f,
+                jumpVelocity = 8.5f,
+                dodgeSpeed = 10.5f,
+                dodgeCooldownSec = 0.68f,
+                jabDamage = 92,
+                combo2Damage = 110,
+                combo3Damage = 146,
+                kickDamage = 135,
+                chargedDamage = 220,
+                aerialDamage = 140,
+                attackReach = 2.10f,
+                attackSpeedScale = 1.12f,
+                specialName = "RISING PHOENIX",
+                specialCost = 35f,
+                specialCooldownSec = 2.7f,
+                specialDamage = 214,
+                specialReach = 3.05f,
+                specialLungeSpeed = 6.6f,
+                shieldName = "GOLDEN GUARD",
+                shieldCooldownSec = 6.4f,
+                shieldDurationSec = 2.6f,
+                shieldChipFactor = 0.05f,
+                shieldReflectDamage = 28,
+                shieldSpeedBoost = 1.06f,
+                ultimateName = "CRIMSON SUPERNOVA",
+                ultimateDamage = 355,
+                ultimateReach = 4.25f,
+            ),
+        ),
     )
 
     val roadmap: List<RoadmapStage> = listOf(
@@ -355,6 +559,22 @@ object GameCatalog {
             detail = "Sculpted PBR anime 3D arena (~57K tris, 17 arena materials + separated SkyDome, 52 embedded Albedo+Normal+ORM textures) with beveled plaza, bridges, sakura & autumn terraces, waterfalls, organic cliffs, snow mountains, and HDR sky.",
         ),
         AssetRequirement(
+            name = "Imperial Palace Hall 3D Arena (.glb)",
+            expectedPath = "app/src/main/assets/environments/chinese_palace_hall.glb",
+            category = "3D Arena Asset",
+            isPresent = true,
+            stageTarget = "Submitted · Ready",
+            detail = "Monumental Chinese Palace Hall overlooking a 28x25m imperial marble courtyard with crimson pillars, ceremonial steps, lanterns, and sunset SkyDome.",
+        ),
+        AssetRequirement(
+            name = "Anime Metro Skyline 3D Arena (.glb)",
+            expectedPath = "app/src/main/assets/environments/anime_metro_skyline.glb",
+            category = "3D Arena Asset",
+            isPresent = true,
+            stageTarget = "Submitted · Ready",
+            detail = "24x24m rooftop helipad battle deck surrounded by realistic city towers and B3/B4 skyscrapers textured with glowing 4K window facades.",
+        ),
+        AssetRequirement(
             name = "Kairo — Flame Warrior Skinned GLB",
             expectedPath = "app/src/main/assets/models/kairo_flame_warrior.glb",
             category = "3D Character Asset",
@@ -377,6 +597,30 @@ object GameCatalog {
             isPresent = true,
             stageTarget = "Phase 3 · Ready",
             detail = "23-bone sculpted PBR GLB (~8.6K tris, 16 embedded Albedo+Normal+ORM textures, tangent-space normal maps, 15 skeletal animations).",
+        ),
+        AssetRequirement(
+            name = "Hina — Sakura Scholar GLB",
+            expectedPath = "app/src/main/assets/models/hina_sakura_blade.glb",
+            category = "3D Character Asset",
+            isPresent = true,
+            stageTarget = "Submitted · Ready",
+            detail = "185-bone rigged anime character (44.3K tris, stylized shader & glasses) with reactive procedural combat motion.",
+        ),
+        AssetRequirement(
+            name = "Haruka — Mecha Valkyrie GLB",
+            expectedPath = "app/src/main/assets/models/haruka_mecha_valkyrie.glb",
+            category = "3D Character Asset",
+            isPresent = true,
+            stageTarget = "Submitted · Ready",
+            detail = "53-bone cyber-armor anime fighter (31.7K tris, Take 01 skeletal animation + procedural combat motion).",
+        ),
+        AssetRequirement(
+            name = "Aiko — Academy Champion GLB",
+            expectedPath = "app/src/main/assets/models/aiko_school_striker.glb",
+            category = "3D Character Asset",
+            isPresent = true,
+            stageTarget = "Submitted · Ready",
+            detail = "High-detail 3D anime martial artist (308K tris, full PBR albedo/ORM/emissive/normal maps).",
         ),
         AssetRequirement(
             name = "3D Studio Pedestal & Combat VFX Props",
@@ -404,10 +648,25 @@ object GameCatalog {
         ),
     )
 
+    fun normalizeArenaId(id: String?): String = when (id?.trim()?.lowercase()) {
+        "sakura_citadel", "ancient_sky_temple" -> "sakura_citadel"
+        "chinese_palace", "chinese-palace-hall", "palace" -> "chinese_palace"
+        "metro_skyline", "anime_metro_skyline", "city" -> "metro_skyline"
+        else -> defaultArenaId
+    }
+
+    fun arenaById(id: String?): ArenaMapBlueprint {
+        val normalized = normalizeArenaId(id)
+        return arenas.firstOrNull { it.id == normalized } ?: arenas.first()
+    }
+
     fun normalizeFighterId(id: String?): String = when (id?.trim()?.lowercase()) {
         "kairo", "kairo_flame" -> "kairo"
         "ryujin", "ryujin_storm" -> "ryujin"
         "soren", "soren_vanguard" -> "soren"
+        "hina", "hina_sakura" -> "hina"
+        "haruka", "haruka_mech", "haruka_mecha" -> "haruka"
+        "aiko", "aiko_school" -> "aiko"
         else -> fighters.first().id
     }
 

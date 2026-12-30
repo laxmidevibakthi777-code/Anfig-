@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import com.example.engine.HdrEnvironmentBuilder
 import org.junit.Assert.assertEquals
@@ -42,11 +44,21 @@ class AppNavigationCrashTest {
         pumpFrames(300L)
         composeRule.onNodeWithTag("home_play_button").assertIsDisplayed()
 
-        // 1. Game Modes -> 3D Studio -> back -> back
+        // 1. Game Modes -> select submitted arenas -> 3D Studio -> back -> back
         composeRule.onNodeWithTag("home_modes_tile").performClick()
         pumpFrames(300L)
+        composeRule.onNodeWithTag("arena_map_card_chinese_palace").performClick()
+        pumpFrames(150L)
+        composeRule.onNodeWithTag("arena_map_card_chinese_palace").performTouchInput { swipeLeft() }
+        pumpFrames(150L)
+        composeRule.onNodeWithTag("arena_map_card_metro_skyline").performClick()
+        pumpFrames(150L)
+        composeRule.onNodeWithTag("arena_map_card_sakura_citadel").performClick()
+        pumpFrames(150L)
         composeRule.onNodeWithTag("mode_studio_card").assertIsDisplayed().performClick()
         pumpFrames(300L)
+        composeRule.onNodeWithTag("viewer_fighter_haruka").performClick()
+        pumpFrames(150L)
         composeRule.onNodeWithTag("viewer_back_button").assertIsDisplayed().performClick()
         pumpFrames(300L)
         composeRule.onNodeWithTag("top_bar_back_button").assertIsDisplayed().performClick()
@@ -58,9 +70,17 @@ class AppNavigationCrashTest {
         composeRule.onNodeWithTag("top_bar_back_button").assertIsDisplayed().performClick()
         pumpFrames(300L)
 
-        // 3. Roster -> Profile -> Settings -> Home
+        // 3. Roster (switch across submitted fighters) -> Profile -> Settings -> Home
         composeRule.onNodeWithTag("home_fighters_tile").performClick()
         pumpFrames(300L)
+        composeRule.onNodeWithTag("fighter_card_kairo").performTouchInput { swipeLeft() }
+        pumpFrames(150L)
+        composeRule.onNodeWithTag("fighter_card_hina").performClick()
+        pumpFrames(150L)
+        composeRule.onNodeWithTag("fighter_card_hina").performTouchInput { swipeLeft() }
+        pumpFrames(150L)
+        composeRule.onNodeWithTag("fighter_card_aiko").performClick()
+        pumpFrames(150L)
         composeRule.onNodeWithTag("nav_profile").performClick()
         pumpFrames(300L)
         composeRule.onNodeWithTag("nav_settings").performClick()

@@ -37,6 +37,7 @@ class SettingsRepository(private val context: Context) {
         val CALLSIGN = stringPreferencesKey("player_callsign")
         val REGION = stringPreferencesKey("selected_region")
         val FIGHTER_ID = stringPreferencesKey("selected_fighter_id")
+        val ARENA_ID = stringPreferencesKey("selected_arena_id")
     }
 
     val settingsFlow: Flow<GameSettings> = context.gameSettingsDataStore.data
@@ -77,6 +78,7 @@ class SettingsRepository(private val context: Context) {
             playerCallsign = prefs[Keys.CALLSIGN]?.takeIf { it.isNotBlank() } ?: "StrikerZero",
             selectedRegion = region,
             selectedFighterId = prefs[Keys.FIGHTER_ID] ?: "kairo",
+            selectedArenaId = GameCatalog.normalizeArenaId(prefs[Keys.ARENA_ID]),
         )
     }
 
@@ -154,6 +156,12 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSelectedFighter(fighterId: String) {
         context.gameSettingsDataStore.edit { it[Keys.FIGHTER_ID] = fighterId }
+    }
+
+    suspend fun setSelectedArena(arenaId: String) {
+        context.gameSettingsDataStore.edit {
+            it[Keys.ARENA_ID] = GameCatalog.normalizeArenaId(arenaId)
+        }
     }
 
     suspend fun resetDefaults() {

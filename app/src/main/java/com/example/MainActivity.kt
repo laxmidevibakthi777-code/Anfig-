@@ -536,6 +536,7 @@ fun AnimeLegendsApp(
                     composable(AppRoute.GameModes.route) {
                         GameModesScreen(
                             settings = settings,
+                            onSelectArena = viewModel::setSelectedArena,
                             onVersusAi = {
                                 safeNavigate(AppRoute.Arena.createRoute(OpponentMode.LOCAL_AI))
                             },

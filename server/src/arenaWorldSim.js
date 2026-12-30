@@ -4,9 +4,15 @@ export const VALID_FIGHTERS = new Set([
   "kairo",
   "ryujin",
   "soren",
+  "hina",
+  "haruka",
+  "aiko",
   "kairo_flame",
   "ryujin_storm",
   "soren_vanguard",
+  "hina_sakura",
+  "haruka_mech",
+  "aiko_school",
 ]);
 
 export function normalizeFighterId(raw) {
@@ -21,6 +27,15 @@ export function normalizeFighterId(raw) {
     case "soren":
     case "soren_vanguard":
       return "soren";
+    case "hina":
+    case "hina_sakura":
+      return "hina";
+    case "haruka":
+    case "haruka_mech":
+      return "haruka";
+    case "aiko":
+    case "aiko_school":
+      return "aiko";
     default:
       return "kairo";
   }
@@ -118,6 +133,96 @@ const FIGHTER_PROFILES = {
     shieldSpeedBoost: 1.0,
     ultimateDmg: 345,
     ultimateReach: 4.3,
+  },
+  hina: {
+    walkSpeed: 2.75,
+    runSpeed: 5.7,
+    sprintSpeed: 7.95,
+    accel: 30,
+    decel: 24,
+    jumpVel: 8.6,
+    dodgeSpeed: 10.8,
+    dodgeCooldown: 0.6,
+    jabDmg: 86,
+    combo2Dmg: 104,
+    combo3Dmg: 136,
+    kickDmg: 124,
+    chargedDmg: 202,
+    aerialDmg: 132,
+    attackReach: 2.1,
+    speedScale: 1.15,
+    specialCost: 30,
+    specialCooldown: 2.5,
+    specialDmg: 196,
+    specialReach: 3.15,
+    specialLunge: 6.9,
+    shieldCooldown: 6.0,
+    shieldDuration: 2.5,
+    shieldChipFactor: 0.08,
+    shieldReflectDmg: 18,
+    shieldSpeedBoost: 1.12,
+    ultimateDmg: 335,
+    ultimateReach: 4.3,
+  },
+  haruka: {
+    walkSpeed: 2.95,
+    runSpeed: 6.1,
+    sprintSpeed: 8.5,
+    accel: 35,
+    decel: 26,
+    jumpVel: 9.0,
+    dodgeSpeed: 11.8,
+    dodgeCooldown: 0.5,
+    jabDmg: 88,
+    combo2Dmg: 105,
+    combo3Dmg: 138,
+    kickDmg: 128,
+    chargedDmg: 208,
+    aerialDmg: 136,
+    attackReach: 2.15,
+    speedScale: 1.22,
+    specialCost: 30,
+    specialCooldown: 2.4,
+    specialDmg: 202,
+    specialReach: 3.25,
+    specialLunge: 7.6,
+    shieldCooldown: 5.6,
+    shieldDuration: 2.3,
+    shieldChipFactor: 0.1,
+    shieldReflectDmg: 20,
+    shieldSpeedBoost: 1.18,
+    ultimateDmg: 340,
+    ultimateReach: 4.4,
+  },
+  aiko: {
+    walkSpeed: 2.7,
+    runSpeed: 5.55,
+    sprintSpeed: 7.75,
+    accel: 29,
+    decel: 23,
+    jumpVel: 8.5,
+    dodgeSpeed: 10.5,
+    dodgeCooldown: 0.68,
+    jabDmg: 92,
+    combo2Dmg: 110,
+    combo3Dmg: 146,
+    kickDmg: 135,
+    chargedDmg: 220,
+    aerialDmg: 140,
+    attackReach: 2.1,
+    speedScale: 1.12,
+    specialCost: 35,
+    specialCooldown: 2.7,
+    specialDmg: 214,
+    specialReach: 3.05,
+    specialLunge: 6.6,
+    shieldCooldown: 6.4,
+    shieldDuration: 2.6,
+    shieldChipFactor: 0.05,
+    shieldReflectDmg: 28,
+    shieldSpeedBoost: 1.06,
+    ultimateDmg: 355,
+    ultimateReach: 4.25,
   },
 };
 

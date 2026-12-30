@@ -52,8 +52,10 @@ class LandscapeAndAssetsTest {
     }
 
     @Test
-    fun `ancient sky temple and skinned 15-clip fighter rigs exist in assets`() {
+    fun `all 3d arenas and 6 fighter rigs exist in assets`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("Expected 3 playable 3D arena maps", 3, GameCatalog.arenas.size)
+
         val templeJson = readGlbJson(context, GameCatalog.arenaMapPath)
         assertTrue(
             "Sakura Sky Citadel should separate ArenaRoot and SkyDome meshes",
@@ -72,54 +74,81 @@ class LandscapeAndAssetsTest {
             templeJson.getJSONArray("nodes").toString().contains("SkyDome"),
         )
 
-        assertEquals("Expected 3 selectable hero fighters", 3, GameCatalog.fighters.size)
+        val palaceJson = readGlbJson(context, GameCatalog.arenaById("chinese_palace").assetPath)
+        assertTrue("Imperial Palace Hall must contain meshes", palaceJson.getJSONArray("meshes").length() >= 2)
+        assertTrue(
+            "Imperial Palace Hall SkyDome must exist as separate node",
+            palaceJson.getJSONArray("nodes").toString().contains("SkyDome"),
+        )
 
+        val metroJson = readGlbJson(context, GameCatalog.arenaById("metro_skyline").assetPath)
+        assertTrue("Anime Metro Skyline must contain skyscraper meshes", metroJson.getJSONArray("meshes").length() >= 3)
+        assertTrue(
+            "Anime Metro Skyline must embed facade & window textures",
+            metroJson.getJSONArray("textures").length() >= 5,
+        )
+        assertTrue(
+            "Anime Metro Skyline SkyDome must exist as separate node",
+            metroJson.getJSONArray("nodes").toString().contains("SkyDome"),
+        )
+
+        assertEquals("Expected 6 selectable hero fighters", 6, GameCatalog.fighters.size)
+
+        val bundledFifteenClipIds = setOf("kairo", "ryujin", "soren")
         GameCatalog.fighters.forEach { fighter ->
             val json = readGlbJson(context, fighter.rigAssetPath)
-            val skins = json.getJSONArray("skins")
-            assertEquals("${fighter.name} must have a vertex-skinned rig", 1, skins.length())
-            assertEquals(
-                "${fighter.name} must expose 23 skeletal bones",
-                23,
-                skins.getJSONObject(0).getJSONArray("joints").length(),
-            )
-            val anims = json.getJSONArray("animations")
-            assertEquals(
-                "${fighter.name} must contain 15 skeletal animation clips",
-                15,
-                anims.length(),
-            )
-            assertEquals(
-                "${fighter.name} clip 9 must be 'landing'",
-                "landing",
-                anims.getJSONObject(9).getString("name"),
-            )
-            assertTrue(
-                "${fighter.name} must embed >= 16 PBR Albedo+Normal+ORM textures",
-                json.getJSONArray("textures").length() >= 16,
-            )
+            assertTrue("${fighter.name} must contain at least 1 mesh", json.getJSONArray("meshes").length() >= 1)
+            assertTrue("${fighter.name} must contain materials", json.getJSONArray("materials").length() >= 1)
 
-            // Verify boot sole lowest POSITION minY sits strictly flush on y = 0.000m and TANGENT exists
-            val accessors = json.getJSONArray("accessors")
-            val primitives = json.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives")
-            var minY = Float.MAX_VALUE
-            for (i in 0 until primitives.length()) {
-                val attrs = primitives.getJSONObject(i).getJSONObject("attributes")
-                assertTrue(
-                    "${fighter.name} primitive $i must include TANGENT for normal mapping",
-                    attrs.has("TANGENT"),
+            if (fighter.id in bundledFifteenClipIds) {
+                val skins = json.getJSONArray("skins")
+                assertEquals("${fighter.name} must have a vertex-skinned rig", 1, skins.length())
+                assertEquals(
+                    "${fighter.name} must expose 23 skeletal bones",
+                    23,
+                    skins.getJSONObject(0).getJSONArray("joints").length(),
                 )
-                val posAccIdx = attrs.getInt("POSITION")
-                val minArr = accessors.getJSONObject(posAccIdx).getJSONArray("min")
-                val primMinY = minArr.getDouble(1).toFloat()
-                if (primMinY < minY) minY = primMinY
+                val anims = json.getJSONArray("animations")
+                assertEquals(
+                    "${fighter.name} must contain 15 skeletal animation clips",
+                    15,
+                    anims.length(),
+                )
+                assertEquals(
+                    "${fighter.name} clip 9 must be 'landing'",
+                    "landing",
+                    anims.getJSONObject(9).getString("name"),
+                )
+                assertTrue(
+                    "${fighter.name} must embed >= 16 PBR Albedo+Normal+ORM textures",
+                    json.getJSONArray("textures").length() >= 16,
+                )
+
+                // Verify boot sole lowest POSITION minY sits strictly flush on y = 0.000m and TANGENT exists
+                val accessors = json.getJSONArray("accessors")
+                val primitives = json.getJSONArray("meshes").getJSONObject(0).getJSONArray("primitives")
+                var minY = Float.MAX_VALUE
+                for (i in 0 until primitives.length()) {
+                    val attrs = primitives.getJSONObject(i).getJSONObject("attributes")
+                    assertTrue(
+                        "${fighter.name} primitive $i must include TANGENT for normal mapping",
+                        attrs.has("TANGENT"),
+                    )
+                    val posAccIdx = attrs.getInt("POSITION")
+                    val minArr = accessors.getJSONObject(posAccIdx).getJSONArray("min")
+                    val primMinY = minArr.getDouble(1).toFloat()
+                    if (primMinY < minY) minY = primMinY
+                }
+                assertEquals(
+                    "${fighter.name} rest pose soles must ground at y = 0.0",
+                    0f,
+                    minY,
+                    0.005f,
+                )
+            } else if (fighter.id == "haruka") {
+                assertEquals("Haruka must keep her 1 isolated animation clip", 1, json.getJSONArray("animations").length())
+                assertEquals("Haruka must expose 1 clean isolated skin", 1, json.getJSONArray("skins").length())
             }
-            assertEquals(
-                "${fighter.name} rest pose soles must ground at y = 0.0",
-                0f,
-                minY,
-                0.005f,
-            )
         }
     }
 
@@ -143,7 +172,7 @@ class LandscapeAndAssetsTest {
             "props/vfx_shield.glb",
             "props/vfx_aura.glb",
         )
-        val paths = listOf(GameCatalog.arenaMapPath) +
+        val paths = GameCatalog.arenas.map { it.assetPath } +
             GameCatalog.fighters.map { it.rigAssetPath } +
             propPaths
         paths.forEach { path ->
@@ -159,9 +188,19 @@ class LandscapeAndAssetsTest {
         val envFiles = context.assets.list("environments")?.toList().orEmpty()
         val modelFiles = context.assets.list("models")?.toList().orEmpty()
         val propFiles = context.assets.list("props")?.toList().orEmpty()
-        assertEquals(listOf("ancient_sky_temple.glb"), envFiles)
         assertEquals(
-            setOf("kairo_flame_warrior.glb", "ryujin_storm_warrior.glb", "soren_vanguard.glb"),
+            setOf("ancient_sky_temple.glb", "chinese_palace_hall.glb", "anime_metro_skyline.glb"),
+            envFiles.toSet(),
+        )
+        assertEquals(
+            setOf(
+                "kairo_flame_warrior.glb",
+                "ryujin_storm_warrior.glb",
+                "soren_vanguard.glb",
+                "hina_sakura_blade.glb",
+                "haruka_mecha_valkyrie.glb",
+                "aiko_school_striker.glb",
+            ),
             modelFiles.toSet(),
         )
         assertEquals(

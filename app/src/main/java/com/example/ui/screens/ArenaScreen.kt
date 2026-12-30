@@ -141,6 +141,7 @@ fun ArenaScreen(
     } else {
         availableOpponents[opponentIdx % availableOpponents.size]
     }
+    val activeArena = GameCatalog.arenaById(settings.selectedArenaId)
 
     val exitMatchAction: () -> Unit = {
         if (isOnlineMatch) {
@@ -275,12 +276,14 @@ fun ArenaScreen(
     ) {
         // Live multi-asset Filament 3D Battle Arena (edge-to-edge under cutouts)
         if (errorMsg == null && deviceSpecs.supportsFilamentGles3) {
-            key(retryToken, p1.id, p2.id) {
+            key(retryToken, p1.id, p2.id, activeArena.id) {
                 ArenaFilamentViewport(
                     player1AssetPath = p1.rigAssetPath,
                     player2AssetPath = p2.rigAssetPath,
                     p1FighterId = p1.id,
                     p2FighterId = p2.id,
+                    arenaMapPath = activeArena.assetPath,
+                    arenaId = activeArena.id,
                     settings = settings,
                     cameraMode = cameraMode,
                     opponentMode = opponentMode,
@@ -369,7 +372,7 @@ fun ArenaScreen(
                 CircularProgressIndicator(color = CyberCyan, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "LOADING SAKURA SKY CITADEL…",
+                    text = "LOADING ${activeArena.name}…",
                     style = MaterialTheme.typography.labelMedium,
                     color = CyberCyan,
                 )

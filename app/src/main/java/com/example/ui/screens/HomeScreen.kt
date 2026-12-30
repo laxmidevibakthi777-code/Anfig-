@@ -90,6 +90,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val selectedFighter = GameCatalog.fighterById(settings.selectedFighterId)
+    val activeArena = GameCatalog.arenaById(settings.selectedArenaId)
     val elementAccent = when (selectedFighter.element) {
         FighterElement.SOLAR -> SolarCrimson
         FighterElement.STORM -> CyberCyan
@@ -247,6 +248,7 @@ fun HomeScreen(
                     ) {
                         HomeBrandAndPrimaryActions(
                             isCompact = isNarrowTwoCol,
+                            activeArenaName = activeArena.name,
                             onPlay = onPlay,
                             onPlayOnline = onPlayOnline,
                         )
@@ -276,6 +278,7 @@ fun HomeScreen(
                         ) {
                             HomeBrandAndPrimaryActions(
                                 isCompact = isNarrowTwoCol,
+                                activeArenaName = activeArena.name,
                                 onPlay = onPlay,
                                 onPlayOnline = onPlayOnline,
                             )
@@ -307,6 +310,7 @@ fun HomeScreen(
 @Composable
 private fun HomeBrandAndPrimaryActions(
     isCompact: Boolean,
+    activeArenaName: String,
     onPlay: () -> Unit,
     onPlayOnline: () -> Unit,
 ) {
@@ -364,7 +368,7 @@ private fun HomeBrandAndPrimaryActions(
                         .background(SolarCrimson),
                 )
                 Text(
-                    text = stringResource(R.string.game_title_sub),
+                    text = activeArenaName,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = if (isCompact) 10.sp else 12.sp,
                         fontWeight = FontWeight.Bold,

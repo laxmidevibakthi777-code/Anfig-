@@ -108,6 +108,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepository.setSelectedFighter(fighterId) }
     }
 
+    fun setSelectedArena(arenaId: String) {
+        viewModelScope.launch { settingsRepository.setSelectedArena(arenaId) }
+    }
+
     fun resetSettings() {
         viewModelScope.launch { settingsRepository.resetDefaults() }
     }

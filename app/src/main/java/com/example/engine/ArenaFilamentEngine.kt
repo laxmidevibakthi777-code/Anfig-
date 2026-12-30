@@ -119,6 +119,8 @@ fun ArenaFilamentViewport(
     modifier: Modifier = Modifier,
     p1FighterId: String = "kairo",
     p2FighterId: String = "ryujin",
+    arenaMapPath: String = GameCatalog.arenaMapPath,
+    arenaId: String = GameCatalog.defaultArenaId,
     onlineSnapshot: AuthoritativeMatchSnapshot? = null,
     localSlot: Int = 1,
     onOnlineInput: ((Float, Float, Boolean, Boolean, Int, Int, Int, ArenaActionCommand, Int) -> Unit)? = null,
@@ -156,23 +158,23 @@ fun ArenaFilamentViewport(
     }
 
     var preloadedBuffers by remember { mutableStateOf<ArenaPreloadedPayload?>(null) }
-    LaunchedEffect(player1AssetPath, player2AssetPath) {
+    LaunchedEffect(player1AssetPath, player2AssetPath, arenaMapPath) {
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                val arena = context.assets.open("environments/ancient_sky_temple.glb").use { it.readBytes() }
+                val arena = context.assets.open(arenaMapPath).use { it.readBytes() }
                 val p1 = context.assets.open(player1AssetPath).use { it.readBytes() }
                 val p2 = context.assets.open(player2AssetPath).use { it.readBytes() }
                 val vfxSlash = runCatching { context.assets.open("props/vfx_slash.glb").use { it.readBytes() } }.getOrNull()
                 val vfxRing = runCatching { context.assets.open("props/vfx_ring.glb").use { it.readBytes() } }.getOrNull()
                 val vfxShield = runCatching { context.assets.open("props/vfx_shield.glb").use { it.readBytes() } }.getOrNull()
                 val vfxAura = runCatching { context.assets.open("props/vfx_aura.glb").use { it.readBytes() } }.getOrNull()
-                ArenaPreloadedPayload(arena, p1, p2, vfxSlash, vfxRing, vfxShield, vfxAura)
+                ArenaPreloadedPayload(arena, arenaMapPath, arenaId, p1, p2, vfxSlash, vfxRing, vfxShield, vfxAura)
             }
         }
         loaded.onSuccess { preloadedBuffers = it }
             .onFailure { err ->
                 Log.e(TAG, "Failed to read GLB assets from APK", err)
-                onError("Failed to read 3D Ancient Sky Temple/fighter GLB assets: ${err.message}")
+                onError("Failed to read 3D arena/fighter GLB assets: ${err.message}")
             }
     }
 
@@ -182,6 +184,8 @@ fun ArenaFilamentViewport(
         runCatching {
             holder.loadAssets(
                 arenaBytes = payload.arena,
+                arenaLabel = payload.arenaLabel,
+                arenaId = payload.arenaId,
                 p1Bytes = payload.p1,
                 p1Label = player1AssetPath,
                 p1FighterId = p1FighterId,
@@ -295,12 +299,21 @@ private const val TAG = "ArenaFilamentEngine"
 
 private class ArenaPreloadedPayload(
     val arena: ByteArray,
+    val arenaLabel: String,
+    val arenaId: String,
     val p1: ByteArray,
     val p2: ByteArray,
     val vfxSlash: ByteArray?,
     val vfxRing: ByteArray?,
     val vfxShield: ByteArray?,
     val vfxAura: ByteArray?,
+)
+
+private data class FighterVisualTransform(
+    val scale: Float = 1f,
+    val groundOffset: Float = 0f,
+    val rawCenterX: Float = 0f,
+    val rawCenterZ: Float = 0f,
 )
 
 private class ArenaFilamentHolder(
@@ -332,8 +345,8 @@ private class ArenaFilamentHolder(
     private var arenaAsset: FilamentAsset? = null
     private var p1Asset: FilamentAsset? = null
     private var p2Asset: FilamentAsset? = null
-    private var p1GroundOffset = 0f
-    private var p2GroundOffset = 0f
+    private var p1Transform = FighterVisualTransform()
+    private var p2Transform = FighterVisualTransform()
 
     private class VfxSlot {
         var slashAsset: FilamentAsset? = null
@@ -737,6 +750,8 @@ private class ArenaFilamentHolder(
 
     fun loadAssets(
         arenaBytes: ByteArray,
+        arenaLabel: String,
+        arenaId: String,
         p1Bytes: ByteArray,
         p1Label: String,
         p1FighterId: String,
@@ -749,13 +764,14 @@ private class ArenaFilamentHolder(
         vfxAuraBytes: ByteArray?,
     ) {
         if (destroyed) return
-        FilamentRuntime.validateGlbBytes(arenaBytes, "environments/ancient_sky_temple.glb").getOrThrow()
+        FilamentRuntime.validateGlbBytes(arenaBytes, arenaLabel).getOrThrow()
         FilamentRuntime.validateGlbBytes(p1Bytes, p1Label).getOrThrow()
         FilamentRuntime.validateGlbBytes(p2Bytes, p2Label).getOrThrow()
 
         clearAssets()
+        ArenaWorld.setActiveArena(arenaId)
         try {
-            val arena = createAsset(arenaBytes, "environments/ancient_sky_temple.glb", addToScene = true)
+            val arena = createAsset(arenaBytes, arenaLabel, addToScene = true)
             configureArenaShadows(arena)
             arenaAsset = arena
 
@@ -767,8 +783,8 @@ private class ArenaFilamentHolder(
             configureFighterShadows(f2)
             p2Asset = f2
 
-            p1GroundOffset = computeGroundOffset(p1Asset)
-            p2GroundOffset = computeGroundOffset(p2Asset)
+            p1Transform = computeVisualTransform(p1Asset)
+            p2Transform = computeVisualTransform(p2Asset)
 
             // Load lightweight 3D combat VFX meshes (added to scene only while active)
             loadVfxProps(p1Vfx, p1FighterId, vfxSlashBytes, vfxRingBytes, vfxShieldBytes, vfxAuraBytes)
@@ -779,11 +795,11 @@ private class ArenaFilamentHolder(
 
             resourceLoader.evictResourceData()
             sim.reset(p1FighterId, p2FighterId)
-            syncFighterVisual(p1Asset, p1GroundOffset, sim.p1, p1Anim, 0f)
-            syncFighterVisual(p2Asset, p2GroundOffset, sim.p2, p2Anim, 0f)
+            syncFighterVisual(p1Asset, p1Transform, sim.p1, p1Anim, 0f)
+            syncFighterVisual(p2Asset, p2Transform, sim.p2, p2Anim, 0f)
             Log.i(
                 TAG,
-                "Arena loaded: map=${arenaAsset?.entities?.size ?: 0} ent, " +
+                "Arena '$arenaId' loaded: map=${arenaAsset?.entities?.size ?: 0} ent, " +
                     "p1($p1FighterId)=${p1Asset?.entities?.size ?: 0} ent/${p1Asset?.instance?.animator?.animationCount ?: 0} clips, " +
                     "p2($p2FighterId)=${p2Asset?.entities?.size ?: 0} ent/${p2Asset?.instance?.animator?.animationCount ?: 0} clips",
             )
@@ -895,8 +911,8 @@ private class ArenaFilamentHolder(
         lastSentOnlineShieldToken = -1
         p1Anim.reset()
         p2Anim.reset()
-        syncFighterVisual(p1Asset, p1GroundOffset, sim.p1, p1Anim, 0f)
-        syncFighterVisual(p2Asset, p2GroundOffset, sim.p2, p2Anim, 0f)
+        syncFighterVisual(p1Asset, p1Transform, sim.p1, p1Anim, 0f)
+        syncFighterVisual(p2Asset, p2Transform, sim.p2, p2Anim, 0f)
         setVfxVisible(impactRingAsset, impactRingVisible, false).also { impactRingVisible = it }
         hideSlotVfx(p1Vfx)
         hideSlotVfx(p2Vfx)
@@ -913,14 +929,24 @@ private class ArenaFilamentHolder(
         lastAttackKind = AttackKind.NONE
     }
 
-    private fun computeGroundOffset(asset: FilamentAsset?): Float {
-        val a = asset ?: return 0f
+    private fun computeVisualTransform(asset: FilamentAsset?): FighterVisualTransform {
+        val a = asset ?: return FighterVisualTransform()
         val count = a.instance?.animator?.animationCount ?: 0
-        // Bundled 15-clip rigs sit flush at y = 0.000m; compensate only if external/custom GLB is offset
-        if (count >= 15) return 0f
+        // Bundled 15-clip rigs already match 1.88m hero scale & y = 0.000m soles
+        if (count >= 15) return FighterVisualTransform()
         val box = a.boundingBox
-        val minY = box.center[1] - box.halfExtent[1]
-        return if (abs(minY) > 0.02f) -minY else 0f
+        val cx = box.center[0]
+        val cy = box.center[1]
+        val cz = box.center[2]
+        val hy = box.halfExtent[1].coerceAtLeast(0.10f)
+        val normScale = (1.82f / (hy * 2f)).coerceIn(0.1f, 20f)
+        val rawMinY = cy - hy
+        return FighterVisualTransform(
+            scale = normScale,
+            groundOffset = -rawMinY * normScale,
+            rawCenterX = cx,
+            rawCenterZ = cz,
+        )
     }
 
     private fun createAsset(bytes: ByteArray, label: String, addToScene: Boolean = true): FilamentAsset {
@@ -1124,8 +1150,8 @@ private class ArenaFilamentHolder(
             }
         }
 
-        syncFighterVisual(p1Asset, p1GroundOffset, sim.p1, p1Anim, dt)
-        syncFighterVisual(p2Asset, p2GroundOffset, sim.p2, p2Anim, dt)
+        syncFighterVisual(p1Asset, p1Transform, sim.p1, p1Anim, dt)
+        syncFighterVisual(p2Asset, p2Transform, sim.p2, p2Anim, dt)
         syncCombatVfx(
             dt = dt,
             latestHitId = onlineSnapshot?.lastHitEvent?.id ?: sim.lastHitEvent?.id ?: 0L,
@@ -1376,7 +1402,7 @@ private class ArenaFilamentHolder(
 
     private fun syncFighterVisual(
         asset: FilamentAsset?,
-        groundOffset: Float,
+        xf: FighterVisualTransform,
         f: FighterSim,
         blend: AnimBlendState,
         dt: Float,
@@ -1389,13 +1415,76 @@ private class ArenaFilamentHolder(
         val count = animator?.animationCount ?: 0
         val hasSkinned15 = count >= 15
         val hasSkinned14 = count >= 14
-        val koLift = if (!hasSkinned14 && f.state == FighterCombatState.KO) 0.10f else 0f
+        val koLift = if (!hasSkinned14 && f.state == FighterCombatState.KO) 0.14f else 0f
         val tilt = if (hasSkinned14 && f.state == FighterCombatState.KO) 0f else f.hurtTiltDeg
 
+        // Expressive procedural kinetic combat motion for 0/1-clip imported anime fighters
+        var procY = 0f
+        var procPitch = 0f
+        var procYaw = 0f
+        var procRoll = 0f
+        if (!hasSkinned14) {
+            val dur = f.stateDuration.coerceAtLeast(0.08f)
+            val progress = (f.stateTimer / dur).coerceIn(0f, 1f)
+            val swing = sin(progress * Math.PI).toFloat()
+            when (f.animState) {
+                AnimState.IDLE -> {
+                    procY = abs(sin(animTimeSec * 2.6f)) * 0.024f
+                    procRoll = sin(animTimeSec * 1.4f) * 1.8f
+                }
+                AnimState.WALK -> {
+                    procY = abs(sin(animTimeSec * 8.5f)) * 0.055f
+                    procPitch = 7f
+                    procRoll = sin(animTimeSec * 8.5f) * 3.5f
+                }
+                AnimState.RUN, AnimState.SPRINT -> {
+                    val mult = if (f.animState == AnimState.SPRINT) 13.5f else 11.0f
+                    procY = abs(sin(animTimeSec * mult)) * 0.085f
+                    procPitch = if (f.animState == AnimState.SPRINT) 16f else 11f
+                    procRoll = sin(animTimeSec * mult) * 4.5f
+                }
+                AnimState.ATTACK, AnimState.SPECIAL_ATTACK -> {
+                    if (f.isChargingAttack) {
+                        procY = -0.05f
+                        procPitch = -7f
+                        procYaw = sin(animTimeSec * 26f) * 3f
+                    } else {
+                        procY = swing * 0.09f
+                        procPitch = swing * if (f.animState == AnimState.SPECIAL_ATTACK) 24f else 18f
+                        procYaw = swing * if (f.isKick || f.comboStep == 2) -26f else 24f
+                    }
+                }
+                AnimState.DEFEND -> {
+                    procY = -0.06f
+                    procPitch = -9f
+                }
+                AnimState.DODGE -> {
+                    procY = swing * 0.12f
+                    procRoll = 22f
+                }
+                AnimState.VICTORY -> {
+                    procY = abs(sin(animTimeSec * 3.5f)) * 0.10f
+                }
+                AnimState.DEFEAT -> {
+                    procPitch = -76f
+                }
+                else -> Unit
+            }
+        }
+
         Matrix.setIdentityM(mat4, 0)
-        Matrix.translateM(mat4, 0, f.x, f.y + groundOffset + koLift, f.z)
-        Matrix.rotateM(mat4, 0, yawDeg, 0f, 1f, 0f)
-        Matrix.rotateM(mat4, 0, tilt, 1f, 0f, 0f)
+        Matrix.translateM(mat4, 0, f.x, f.y + procY + xf.groundOffset + koLift, f.z)
+        Matrix.rotateM(mat4, 0, yawDeg + procYaw, 0f, 1f, 0f)
+        Matrix.rotateM(mat4, 0, tilt + procPitch, 1f, 0f, 0f)
+        if (procRoll != 0f) {
+            Matrix.rotateM(mat4, 0, procRoll, 0f, 0f, 1f)
+        }
+        if (xf.scale != 1f) {
+            Matrix.scaleM(mat4, 0, xf.scale, xf.scale, xf.scale)
+        }
+        if (xf.rawCenterX != 0f || xf.rawCenterZ != 0f) {
+            Matrix.translateM(mat4, 0, -xf.rawCenterX, 0f, -xf.rawCenterZ)
+        }
         tm.setTransform(instance, mat4)
 
         if (animator == null || count <= 0) return
