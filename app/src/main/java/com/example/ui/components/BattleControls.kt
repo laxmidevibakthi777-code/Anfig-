@@ -386,9 +386,11 @@ fun CombatActionCluster(
 
     fun buzz(strong: Boolean = false) {
         if (hapticsEnabled) {
-            haptics.performHapticFeedback(
-                if (strong) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
-            )
+            runCatching {
+                haptics.performHapticFeedback(
+                    if (strong) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+                )
+            }
         }
     }
 

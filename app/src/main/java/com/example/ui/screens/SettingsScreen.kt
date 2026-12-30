@@ -226,7 +226,7 @@ fun SettingsScreen(
                             settings = settings,
                             onSelectPreset = { preset ->
                                 if (settings.hapticsEnabled) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                                 }
                                 onSelectPreset(preset)
                             },
@@ -240,7 +240,7 @@ fun SettingsScreen(
                             onToggleHaptics = { enabled ->
                                 onToggleHaptics(enabled)
                                 if (enabled) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                                 }
                             },
                             onJoystickOpacityChange = onJoystickOpacityChange,

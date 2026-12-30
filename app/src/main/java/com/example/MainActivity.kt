@@ -1,14 +1,20 @@
 package com.example
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +51,9 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -52,15 +61,21 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -130,13 +145,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hideSystemBars() {
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        runCatching {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }.onFailure { err ->
+            Log.w(MAIN_TAG, "Unable to hide system bars", err)
+        }
     }
+}
+
+private const val MAIN_TAG = "MainActivity"
+
+private fun isThreeDRelatedRoute(route: String?): Boolean {
+    if (route == null) return false
+    return route == AppRoute.Roster.route ||
+        route == AppRoute.ModelViewer.route ||
+        route == AppRoute.OnlineArena.route ||
+        route.startsWith(AppRoute.ROUTE_ARENA)
 }
 
 private data class BottomNavTab(
@@ -183,6 +212,10 @@ fun AnimeLegendsApp(
     viewModel: MainViewModel = viewModel(),
     multiplayerViewModel: MultiplayerViewModel = viewModel(),
 ) {
+    val context = LocalContext.current
+    var crashReport by remember { mutableStateOf(AnimeLegendsApplication.readLastCrash(context)) }
+    var crashReportCopied by remember { mutableStateOf(false) }
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: AppRoute.Home.route
@@ -197,26 +230,132 @@ fun AnimeLegendsApp(
         multiplayerViewModel.updateRegion(settings.selectedRegion)
     }
 
+    val safeNavigate: (String) -> Unit = { target ->
+        runCatching {
+            val activeRoute = navController.currentBackStackEntry?.destination?.route
+            if (activeRoute != target) {
+                navController.navigate(target) {
+                    launchSingleTop = true
+                }
+            }
+        }.onFailure { err ->
+            Log.e(MAIN_TAG, "Navigation failed for route '$target'", err)
+        }
+    }
+
     // Never retain/restore stale tab scroll or sub-state: every screen opens cleanly at its top position
     val navigateToTab: (String) -> Unit = { target ->
-        if (currentRoute != target) {
-            navController.navigate(target) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    inclusive = false
-                    saveState = false
+        runCatching {
+            if (currentRoute != target) {
+                navController.navigate(target) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        inclusive = false
+                        saveState = false
+                    }
+                    launchSingleTop = true
+                    restoreState = false
                 }
-                launchSingleTop = true
-                restoreState = false
             }
+        }.onFailure { err ->
+            Log.e(MAIN_TAG, "Tab navigation failed for route '$target'", err)
         }
     }
 
     val safePopBack: () -> Unit = {
-        if (navController.previousBackStackEntry != null) {
-            navController.popBackStack()
-        } else {
+        runCatching {
+            if (navController.previousBackStackEntry != null) {
+                navController.popBackStack()
+            } else {
+                navigateToTab(AppRoute.Home.route)
+            }
+        }.onFailure { err ->
+            Log.e(MAIN_TAG, "popBackStack failed", err)
             navigateToTab(AppRoute.Home.route)
         }
+    }
+
+    crashReport?.let { reportText ->
+        AlertDialog(
+            onDismissRequest = {
+                AnimeLegendsApplication.clearLastCrash(context)
+                crashReport = null
+            },
+            containerColor = ObsidianSurface,
+            titleContentColor = SolarCrimson,
+            textContentColor = TextPrimary,
+            title = {
+                Text(
+                    text = stringResource(R.string.crash_dialog_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.crash_dialog_intro),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 100.dp, max = 220.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ObsidianVoid)
+                            .verticalScroll(rememberScrollState())
+                            .padding(10.dp),
+                    ) {
+                        Text(
+                            text = reportText,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                            ),
+                            color = TextPrimary,
+                            modifier = Modifier.testTag("crash_report_text"),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        runCatching {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Anime Legends Crash Report", reportText))
+                            crashReportCopied = true
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = ObsidianVoid),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("crash_report_copy_button"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (crashReportCopied) R.string.crash_dialog_copied else R.string.crash_dialog_copy,
+                        ),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        AnimeLegendsApplication.clearLastCrash(context)
+                        crashReport = null
+                        crashReportCopied = false
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("crash_report_dismiss_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.crash_dialog_dismiss),
+                        color = TextPrimary,
+                    )
+                }
+            },
+        )
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -341,10 +480,42 @@ fun AnimeLegendsApp(
                 NavHost(
                     navController = navController,
                     startDestination = AppRoute.Home.route,
-                    enterTransition = { fadeIn(tween(180)) },
-                    exitTransition = { fadeOut(tween(130)) },
-                    popEnterTransition = { fadeIn(tween(160)) },
-                    popExitTransition = { fadeOut(tween(130)) },
+                    enterTransition = {
+                        if (isThreeDRelatedRoute(initialState.destination.route) ||
+                            isThreeDRelatedRoute(targetState.destination.route)
+                        ) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(tween(150))
+                        }
+                    },
+                    exitTransition = {
+                        if (isThreeDRelatedRoute(initialState.destination.route) ||
+                            isThreeDRelatedRoute(targetState.destination.route)
+                        ) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(110))
+                        }
+                    },
+                    popEnterTransition = {
+                        if (isThreeDRelatedRoute(initialState.destination.route) ||
+                            isThreeDRelatedRoute(targetState.destination.route)
+                        ) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(tween(150))
+                        }
+                    },
+                    popExitTransition = {
+                        if (isThreeDRelatedRoute(initialState.destination.route) ||
+                            isThreeDRelatedRoute(targetState.destination.route)
+                        ) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(110))
+                        }
+                    },
                     modifier = Modifier.weight(1f).fillMaxSize(),
                 ) {
                     composable(AppRoute.Home.route) {
@@ -352,11 +523,11 @@ fun AnimeLegendsApp(
                             settings = settings,
                             networkStatus = networkStatus,
                             onPlay = {
-                                navController.navigate(AppRoute.Arena.createRoute(OpponentMode.LOCAL_AI))
+                                safeNavigate(AppRoute.Arena.createRoute(OpponentMode.LOCAL_AI))
                             },
-                            onPlayOnline = { navController.navigate(AppRoute.OnlineReadiness.route) },
+                            onPlayOnline = { safeNavigate(AppRoute.OnlineReadiness.route) },
                             onOpenRoster = { navigateToTab(AppRoute.Roster.route) },
-                            onOpenGameModes = { navController.navigate(AppRoute.GameModes.route) },
+                            onOpenGameModes = { safeNavigate(AppRoute.GameModes.route) },
                             onOpenSettings = { navigateToTab(AppRoute.Settings.route) },
                             onOpenProfile = { navigateToTab(AppRoute.Profile.route) },
                         )
@@ -366,13 +537,13 @@ fun AnimeLegendsApp(
                         GameModesScreen(
                             settings = settings,
                             onVersusAi = {
-                                navController.navigate(AppRoute.Arena.createRoute(OpponentMode.LOCAL_AI))
+                                safeNavigate(AppRoute.Arena.createRoute(OpponentMode.LOCAL_AI))
                             },
                             onFreeTraining = {
-                                navController.navigate(AppRoute.Arena.createRoute(OpponentMode.DUMMY))
+                                safeNavigate(AppRoute.Arena.createRoute(OpponentMode.DUMMY))
                             },
-                            onPlayOnline = { navController.navigate(AppRoute.OnlineReadiness.route) },
-                            onFighterStudio = { navController.navigate(AppRoute.ModelViewer.route) },
+                            onPlayOnline = { safeNavigate(AppRoute.OnlineReadiness.route) },
+                            onFighterStudio = { safeNavigate(AppRoute.ModelViewer.route) },
                             onBack = safePopBack,
                         )
                     }
@@ -384,11 +555,11 @@ fun AnimeLegendsApp(
                             onSelectFighter = viewModel::setSelectedFighter,
                             onPreview3D = { fighterId ->
                                 viewModel.setSelectedFighter(fighterId)
-                                navController.navigate(AppRoute.ModelViewer.route)
+                                safeNavigate(AppRoute.ModelViewer.route)
                             },
                             onConfirmFight = { fighterId ->
                                 viewModel.setSelectedFighter(fighterId)
-                                navController.navigate(AppRoute.Arena.createRoute(OpponentMode.LOCAL_AI))
+                                safeNavigate(AppRoute.Arena.createRoute(OpponentMode.LOCAL_AI))
                             },
                         )
                     }
@@ -511,9 +682,7 @@ fun AnimeLegendsApp(
                             onToggleReady = multiplayerViewModel::toggleReady,
                             onLeaveRoom = multiplayerViewModel::leaveRoom,
                             onEnterOnlineArena = {
-                                navController.navigate(AppRoute.OnlineArena.route) {
-                                    launchSingleTop = true
-                                }
+                                safeNavigate(AppRoute.OnlineArena.route)
                             },
                             onBack = safePopBack,
                         )

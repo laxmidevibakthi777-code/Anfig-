@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -64,14 +65,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.FighterElement
 import com.example.data.GameCatalog
@@ -344,11 +343,6 @@ fun ArenaScreen(
 
         // Loading indicator with official game emblem
         if (!arenaReady && errorMsg == null && deviceSpecs.supportsFilamentGles3) {
-            val logoPreviewPainter = if (LocalInspectionMode.current) {
-                painterResource(R.drawable.img_game_logo_1798550438696)
-            } else {
-                null
-            }
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -362,11 +356,9 @@ fun ArenaScreen(
                         brush = Brush.linearGradient(listOf(ImperialGold, SolarCrimson, CyberCyan)),
                     ),
                 ) {
-                    AsyncImage(
-                        model = R.drawable.img_game_logo_1798550438696,
+                    Image(
+                        painter = painterResource(R.drawable.img_game_logo_1798550438696),
                         contentDescription = stringResource(R.string.game_logo_cd),
-                        placeholder = logoPreviewPainter,
-                        error = logoPreviewPainter,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()

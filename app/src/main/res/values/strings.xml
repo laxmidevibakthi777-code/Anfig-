@@ -92,4 +92,11 @@
     <!-- Roadmap -->
     <string name="roadmap_title">GAME ARCHIVE</string>
     <string name="roadmap_subtitle">Arena features &amp; progression</string>
+
+    <!-- Crash Report -->
+    <string name="crash_dialog_title">Previous Crash Detected</string>
+    <string name="crash_dialog_intro">The app closed unexpectedly last time. Copy this report to help diagnose the issue.</string>
+    <string name="crash_dialog_copy">COPY REPORT</string>
+    <string name="crash_dialog_copied">COPIED</string>
+    <string name="crash_dialog_dismiss">DISMISS</string>
 </resources>

@@ -5,6 +5,8 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.opengl.Matrix
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.Display
@@ -148,6 +150,8 @@ fun FilamentViewport(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val choreographer = remember { Choreographer.getInstance() }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val latestOnError by rememberUpdatedState(onError)
 
     val currentPlaying by rememberUpdatedState(isPlaying)
     val currentSpeed by rememberUpdatedState(playbackSpeed)
@@ -158,6 +162,20 @@ fun FilamentViewport(
     var holderRef by remember { mutableStateOf<StudioFilamentHolder?>(null) }
     var isDisposed by remember { mutableStateOf(false) }
     var isPaused by remember { mutableStateOf(false) }
+    var errorReported by remember { mutableStateOf(false) }
+
+    val reportError: (String) -> Unit = remember {
+        { msg ->
+            if (!errorReported && !isDisposed) {
+                errorReported = true
+                mainHandler.post {
+                    if (!isDisposed) {
+                        latestOnError(msg)
+                    }
+                }
+            }
+        }
+    }
 
     // Load GLB bytes (+ optional studio pedestal) off the main thread whenever modelSource changes
     var loadedPayload by remember { mutableStateOf<Triple<ModelSource, ByteArray, ByteArray?>?>(null) }
@@ -222,8 +240,7 @@ fun FilamentViewport(
     val frameCallback = remember {
         object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
-                if (isDisposed || isPaused) return
-                choreographer.postFrameCallback(this)
+                if (isDisposed || isPaused || errorReported) return
                 holderRef?.tickAndRender(
                     frameTimeNanos = frameTimeNanos,
                     animIdx = currentAnimIdx,
@@ -232,6 +249,9 @@ fun FilamentViewport(
                     targetFps = currentTargetFps,
                     onPerfStats = currentOnPerfStats,
                 )
+                if (!isDisposed && !isPaused && !errorReported) {
+                    choreographer.postFrameCallback(this)
+                }
             }
         }
     }
@@ -284,12 +304,12 @@ fun FilamentViewport(
                 isOpaque = true
                 val holder = runCatching {
                     FilamentRuntime.ensureInitialized()
-                    StudioFilamentHolder(ctx, this).also { h ->
+                    StudioFilamentHolder(ctx, this, onRenderError = reportError).also { h ->
                         h.applyPreset(settings.graphicsPreset, settings.dynamicResolution, settings.batterySaver)
                     }
                 }.onFailure { err ->
                     Log.e("FilamentViewport", "Unable to start Filament TextureView", err)
-                    onError("Unable to start Filament 3D Studio (GLES 3.0 required): ${err.message}")
+                    post { reportError("Unable to start Filament 3D Studio (GLES 3.0 required): ${err.message}") }
                 }.getOrNull()
                 holderRef = holder
 
@@ -362,6 +382,7 @@ private const val STUDIO_TAG = "StudioFilamentHolder"
 private class StudioFilamentHolder(
     private val context: Context,
     private val textureView: TextureView,
+    private val onRenderError: (String) -> Unit = {},
 ) {
     private val displayManager: DisplayManager? =
         context.getSystemService(DisplayManager::class.java)
@@ -386,6 +407,8 @@ private class StudioFilamentHolder(
     private var pedestalAsset: FilamentAsset? = null
 
     private var destroyed = false
+    private var viewportReady = false
+    private var renderErrorReported = false
 
     // Spherical orbit camera centered on full-body fighter silhouette
     private var desiredYawDeg = 22f
@@ -463,12 +486,16 @@ private class StudioFilamentHolder(
                 override fun onNativeWindowChanged(surface: Surface) {
                     if (destroyed || !surface.isValid) return
                     runCatching {
-                        swapChain?.let {
+                        val oldSwapChain = swapChain
+                        swapChain = null
+                        if (oldSwapChain != null) {
                             engine.flushAndWait()
-                            engine.destroySwapChain(it)
-                            swapChain = null
+                            engine.destroySwapChain(oldSwapChain)
                         }
                         swapChain = engine.createSwapChain(surface)
+                        if (view.viewport.width > 0 && view.viewport.height > 0) {
+                            viewportReady = true
+                        }
                         val display: Display? =
                             textureView.display ?: displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
                         if (display != null) {
@@ -480,23 +507,24 @@ private class StudioFilamentHolder(
                 }
 
                 override fun onDetachedFromSurface() {
+                    viewportReady = false
                     displayHelper.detach()
-                    swapChain?.let {
-                        if (!destroyed) {
-                            runCatching {
-                                engine.flushAndWait()
-                                engine.destroySwapChain(it)
-                            }.onFailure { err ->
-                                Log.w(STUDIO_TAG, "Error destroying SwapChain on detach", err)
-                            }
+                    val oldSwapChain = swapChain
+                    swapChain = null
+                    if (oldSwapChain != null && !destroyed) {
+                        runCatching {
+                            engine.flushAndWait()
+                            engine.destroySwapChain(oldSwapChain)
+                        }.onFailure { err ->
+                            Log.w(STUDIO_TAG, "Error destroying SwapChain on detach", err)
                         }
-                        swapChain = null
                     }
                 }
 
                 override fun onResized(width: Int, height: Int) {
                     if (destroyed || width <= 0 || height <= 0) return
                     view.viewport = Viewport(0, 0, width, height)
+                    viewportReady = true
                     val aspect = width.toDouble() / height.toDouble()
                     val vFov = if (aspect >= 1.0) 36.0 else 44.0
                     camera.setProjection(vFov, aspect, 0.1, 60.0, Camera.Fov.VERTICAL)
@@ -553,11 +581,12 @@ private class StudioFilamentHolder(
             .castShadows(true)
             .shadowOptions(
                 LightManager.ShadowOptions().apply {
-                    mapSize = 2048
+                    mapSize = 1024
                     shadowCascades = 1
                     stable = true
                     constantBias = 0.008f
                     normalBias = 0.018f
+                    screenSpaceContactShadows = false
                 },
             )
             .build(engine, keyLight)
@@ -594,46 +623,46 @@ private class StudioFilamentHolder(
         val useDynamicRes = dynamicResolution || batterySaver
         when (effectivePreset) {
             GraphicsPreset.LOW -> {
-                view.antiAliasing = View.AntiAliasing.NONE
-                view.isShadowingEnabled = false
-                view.sampleCount = 1
-                view.bloomOptions = view.bloomOptions.apply { enabled = false }
-                view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false }
-                view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
-                    enabled = useDynamicRes
-                    minScale = 0.65f
-                    maxScale = 0.85f
+                runCatching { view.antiAliasing = View.AntiAliasing.NONE }
+                runCatching { view.isShadowingEnabled = false }
+                runCatching { view.sampleCount = 1 }
+                runCatching { view.bloomOptions = view.bloomOptions.apply { enabled = false } }
+                runCatching { view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false; ssctEnabled = false; bentNormals = false } }
+                runCatching {
+                    view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
+                        enabled = useDynamicRes
+                        minScale = 0.65f
+                        maxScale = 0.85f
+                    }
                 }
             }
             GraphicsPreset.MEDIUM -> {
-                view.antiAliasing = View.AntiAliasing.FXAA
-                view.isShadowingEnabled = true
-                view.shadowType = View.ShadowType.PCF
-                view.sampleCount = 1
-                view.bloomOptions = view.bloomOptions.apply {
-                    enabled = true
-                    threshold = true
-                    highlight = 0.92f
-                    strength = 0.16f
+                runCatching { view.antiAliasing = View.AntiAliasing.FXAA }
+                runCatching { view.isShadowingEnabled = true }
+                runCatching { view.shadowType = View.ShadowType.PCF }
+                runCatching { view.sampleCount = 1 }
+                runCatching {
+                    view.bloomOptions = view.bloomOptions.apply {
+                        enabled = true
+                        threshold = true
+                        highlight = 0.92f
+                        strength = 0.16f
+                    }
                 }
-                view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
-                    enabled = true
-                    quality = View.QualityLevel.LOW
-                    radius = 0.24f
-                    intensity = 0.75f
-                    ssctEnabled = false
-                }
-                view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
-                    enabled = useDynamicRes
-                    minScale = 0.75f
-                    maxScale = 1.0f
+                runCatching { view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false; ssctEnabled = false; bentNormals = false } }
+                runCatching {
+                    view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
+                        enabled = useDynamicRes
+                        minScale = 0.75f
+                        maxScale = 1.0f
+                    }
                 }
             }
             GraphicsPreset.HIGH -> {
-                view.antiAliasing = View.AntiAliasing.FXAA
-                view.isShadowingEnabled = true
-                view.shadowType = View.ShadowType.PCF
-                view.sampleCount = 1
+                runCatching { view.antiAliasing = View.AntiAliasing.FXAA }
+                runCatching { view.isShadowingEnabled = true }
+                runCatching { view.shadowType = View.ShadowType.PCF }
+                runCatching { view.sampleCount = 1 }
                 runCatching {
                     view.bloomOptions = view.bloomOptions.apply {
                         enabled = true
@@ -645,11 +674,11 @@ private class StudioFilamentHolder(
                 runCatching {
                     view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
                         enabled = true
-                        quality = View.QualityLevel.MEDIUM
-                        bentNormals = true
-                        radius = 0.28f
-                        intensity = 0.90f
-                        ssctEnabled = true
+                        quality = View.QualityLevel.LOW
+                        bentNormals = false
+                        radius = 0.24f
+                        intensity = 0.80f
+                        ssctEnabled = false
                     }
                 }
                 runCatching {
@@ -774,7 +803,7 @@ private class StudioFilamentHolder(
                 val inst = rm.getInstance(entity)
                 rm.setCastShadows(inst, castShadows)
                 rm.setReceiveShadows(inst, receiveShadows)
-                rm.setScreenSpaceContactShadows(inst, true)
+                rm.setScreenSpaceContactShadows(inst, false)
             }
         }
     }
@@ -847,7 +876,9 @@ private class StudioFilamentHolder(
         targetFps: Int,
         onPerfStats: (RenderPerfStats) -> Unit,
     ) {
-        if (destroyed || !uiHelper.isReadyToRender) return
+        if (destroyed || renderErrorReported || !uiHelper.isReadyToRender || !viewportReady) return
+        val vp = view.viewport
+        if (vp.width <= 0 || vp.height <= 0) return
         val sc = swapChain ?: return
 
         val targetFrameNs = 1_000_000_000L / targetFps.coerceIn(30, 90)
@@ -878,9 +909,18 @@ private class StudioFilamentHolder(
 
         updateCameraTransform(dt)
 
-        if (renderer.beginFrame(sc, frameTimeNanos)) {
-            renderer.render(view)
-            renderer.endFrame()
+        runCatching {
+            if (renderer.beginFrame(sc, frameTimeNanos)) {
+                renderer.render(view)
+                renderer.endFrame()
+            }
+        }.onFailure { err ->
+            Log.e(STUDIO_TAG, "Studio Filament frame render failed", err)
+            if (!renderErrorReported) {
+                renderErrorReported = true
+                onRenderError("3D Studio render error: ${err.message}")
+            }
+            return
         }
 
         fpsAccumFrames++

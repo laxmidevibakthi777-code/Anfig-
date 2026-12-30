@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.FighterElement
 import com.example.data.GameCatalog
@@ -96,12 +95,6 @@ fun HomeScreen(
         FighterElement.STORM -> CyberCyan
         FighterElement.FROST -> ImperialGold
     }
-    val heroPreviewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_home_hero_wide_1798512445401)
-    } else {
-        null
-    }
-
     val scrollState = rememberScrollState()
     LaunchedEffect(Unit) {
         scrollState.scrollTo(0)
@@ -113,11 +106,9 @@ fun HomeScreen(
             .background(ObsidianVoid),
     ) {
         // Full-bleed widescreen twilight stone shrine backdrop
-        AsyncImage(
-            model = R.drawable.img_home_hero_wide_1798512445401,
+        Image(
+            painter = painterResource(R.drawable.img_home_hero_wide_1798512445401),
             contentDescription = stringResource(R.string.home_hero_note),
-            placeholder = heroPreviewPainter,
-            error = heroPreviewPainter,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
@@ -319,12 +310,6 @@ private fun HomeBrandAndPrimaryActions(
     onPlay: () -> Unit,
     onPlayOnline: () -> Unit,
 ) {
-    val logoPreviewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_game_logo_1798550438696)
-    } else {
-        null
-    }
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -343,11 +328,9 @@ private fun HomeBrandAndPrimaryActions(
             ),
             shadowElevation = 8.dp,
         ) {
-            AsyncImage(
-                model = R.drawable.img_game_logo_1798550438696,
+            Image(
+                painter = painterResource(R.drawable.img_game_logo_1798550438696),
                 contentDescription = stringResource(R.string.game_logo_cd),
-                placeholder = logoPreviewPainter,
-                error = logoPreviewPainter,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()

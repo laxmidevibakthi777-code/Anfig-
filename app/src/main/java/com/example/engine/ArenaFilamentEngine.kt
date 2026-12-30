@@ -3,6 +3,8 @@ package com.example.engine
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.opengl.Matrix
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.Display
@@ -124,6 +126,8 @@ fun ArenaFilamentViewport(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val choreographer = remember { Choreographer.getInstance() }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val latestOnError by rememberUpdatedState(onError)
 
     val latestInput by rememberUpdatedState(inputState)
     val latestCameraMode by rememberUpdatedState(cameraMode)
@@ -136,6 +140,20 @@ fun ArenaFilamentViewport(
 
     var holderRef by remember { mutableStateOf<ArenaFilamentHolder?>(null) }
     var isDisposed by remember { mutableStateOf(false) }
+    var errorReported by remember { mutableStateOf(false) }
+
+    val reportError: (String) -> Unit = remember {
+        { msg ->
+            if (!errorReported && !isDisposed) {
+                errorReported = true
+                mainHandler.post {
+                    if (!isDisposed) {
+                        latestOnError(msg)
+                    }
+                }
+            }
+        }
+    }
 
     var preloadedBuffers by remember { mutableStateOf<ArenaPreloadedPayload?>(null) }
     LaunchedEffect(player1AssetPath, player2AssetPath) {
@@ -200,8 +218,7 @@ fun ArenaFilamentViewport(
     val frameCallback = remember {
         object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
-                if (isDisposed || isPaused) return
-                choreographer.postFrameCallback(this)
+                if (isDisposed || isPaused || errorReported) return
                 holderRef?.tickAndRender(
                     frameTimeNanos = frameTimeNanos,
                     input = latestInput,
@@ -213,6 +230,9 @@ fun ArenaFilamentViewport(
                     onOnlineInput = latestOnOnlineInput,
                     onTelemetry = latestOnTelemetry,
                 )
+                if (!isDisposed && !isPaused && !errorReported) {
+                    choreographer.postFrameCallback(this)
+                }
             }
         }
     }
@@ -258,12 +278,12 @@ fun ArenaFilamentViewport(
                 val holder = runCatching {
                     // Synchronously load Filament + Gltfio + Utils before instantiating Engine/AssetLoader
                     FilamentRuntime.ensureInitialized()
-                    ArenaFilamentHolder(ctx, this).also { h ->
+                    ArenaFilamentHolder(ctx, this, onRenderError = reportError).also { h ->
                         h.applyPreset(settings.graphicsPreset, settings.dynamicResolution, settings.batterySaver)
                     }
                 }.onFailure { err ->
                     Log.e(TAG, "Unable to create Filament 3D arena engine", err)
-                    onError("Unable to create Filament 3D arena engine: ${err.message}")
+                    post { reportError("Unable to create Filament 3D arena engine: ${err.message}") }
                 }.getOrNull()
                 holderRef = holder
             }
@@ -286,6 +306,7 @@ private class ArenaPreloadedPayload(
 private class ArenaFilamentHolder(
     private val context: Context,
     private val surfaceView: SurfaceView,
+    private val onRenderError: (String) -> Unit = {},
 ) {
     private val displayManager: DisplayManager? =
         context.getSystemService(DisplayManager::class.java)
@@ -340,6 +361,8 @@ private class ArenaFilamentHolder(
     private var lastProcessedVfxHitId = 0L
 
     private var destroyed = false
+    private var viewportReady = false
+    private var renderErrorReported = false
 
     private var lastJumpToken = 0
     private var lastDodgeToken = 0
@@ -451,12 +474,16 @@ private class ArenaFilamentHolder(
                 override fun onNativeWindowChanged(surface: Surface) {
                     if (destroyed || !surface.isValid) return
                     runCatching {
-                        swapChain?.let {
+                        val oldSwapChain = swapChain
+                        swapChain = null
+                        if (oldSwapChain != null) {
                             engine.flushAndWait()
-                            engine.destroySwapChain(it)
-                            swapChain = null
+                            engine.destroySwapChain(oldSwapChain)
                         }
                         swapChain = engine.createSwapChain(surface)
+                        if (view.viewport.width > 0 && view.viewport.height > 0) {
+                            viewportReady = true
+                        }
                         val display: Display? =
                             surfaceView.display ?: displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
                         if (display != null) {
@@ -470,23 +497,24 @@ private class ArenaFilamentHolder(
                 }
 
                 override fun onDetachedFromSurface() {
+                    viewportReady = false
                     displayHelper.detach()
-                    swapChain?.let {
-                        if (!destroyed) {
-                            runCatching {
-                                engine.flushAndWait()
-                                engine.destroySwapChain(it)
-                            }.onFailure { err ->
-                                Log.w(TAG, "Error destroying SwapChain on detach", err)
-                            }
+                    val oldSwapChain = swapChain
+                    swapChain = null
+                    if (oldSwapChain != null && !destroyed) {
+                        runCatching {
+                            engine.flushAndWait()
+                            engine.destroySwapChain(oldSwapChain)
+                        }.onFailure { err ->
+                            Log.w(TAG, "Error destroying SwapChain on detach", err)
                         }
-                        swapChain = null
                     }
                 }
 
                 override fun onResized(width: Int, height: Int) {
                     if (destroyed || width <= 0 || height <= 0) return
                     view.viewport = Viewport(0, 0, width, height)
+                    viewportReady = true
                     val aspect = width.toDouble() / height.toDouble()
                     val vFov = if (aspect > 1.6) 44.0 else 48.0
                     viewportAspect = aspect.toFloat()
@@ -567,14 +595,13 @@ private class ArenaFilamentHolder(
             .castShadows(true)
             .shadowOptions(
                 LightManager.ShadowOptions().apply {
-                    mapSize = 2048
-                    shadowCascades = 2
-                    setCascadeSplitPositions(floatArrayOf(0.28f))
+                    mapSize = 1024
+                    shadowCascades = 1
                     shadowFar = 45.0f
                     stable = true
                     constantBias = 0.008f
                     normalBias = 0.018f
-                    screenSpaceContactShadows = true
+                    screenSpaceContactShadows = false
                 },
             )
             .build(engine, key)
@@ -611,107 +638,85 @@ private class ArenaFilamentHolder(
         val useDynamicRes = dynamicResolution || batterySaver
         when (effectivePreset) {
             GraphicsPreset.LOW -> {
-                view.antiAliasing = View.AntiAliasing.NONE
-                view.isShadowingEnabled = false
-                view.sampleCount = 1
-                view.bloomOptions = view.bloomOptions.apply { enabled = false }
-                view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false }
+                runCatching { view.antiAliasing = View.AntiAliasing.NONE }
+                runCatching { view.isShadowingEnabled = false }
+                runCatching { view.sampleCount = 1 }
+                runCatching { view.bloomOptions = view.bloomOptions.apply { enabled = false } }
+                runCatching { view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false; ssctEnabled = false; bentNormals = false } }
+                runCatching { view.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions.apply { enabled = false } }
+                runCatching { view.vignetteOptions = view.vignetteOptions.apply { enabled = false } }
                 runCatching {
-                    view.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions.apply { enabled = false }
-                }
-                runCatching {
-                    view.vignetteOptions = view.vignetteOptions.apply { enabled = false }
-                }
-                view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
-                    enabled = useDynamicRes
-                    minScale = 0.65f
-                    maxScale = 0.85f
+                    view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
+                        enabled = useDynamicRes
+                        minScale = 0.65f
+                        maxScale = 0.85f
+                    }
                 }
             }
             GraphicsPreset.MEDIUM -> {
-                view.antiAliasing = View.AntiAliasing.FXAA
-                view.isShadowingEnabled = true
-                view.shadowType = View.ShadowType.PCF
+                runCatching { view.antiAliasing = View.AntiAliasing.FXAA }
+                runCatching { view.isShadowingEnabled = true }
+                runCatching { view.shadowType = View.ShadowType.PCF }
                 runCatching {
                     view.softShadowOptions = view.softShadowOptions.apply {
-                        penumbraScale = 1.25f
-                        penumbraRatioScale = 1.15f
+                        penumbraScale = 1.2f
+                        penumbraRatioScale = 1.1f
                     }
                 }
-                view.sampleCount = 1
-                view.bloomOptions = view.bloomOptions.apply {
-                    enabled = true
-                    threshold = true
-                    highlight = 0.90f
-                    strength = 0.18f
-                }
+                runCatching { view.sampleCount = 1 }
                 runCatching {
-                    view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
+                    view.bloomOptions = view.bloomOptions.apply {
                         enabled = true
-                        quality = View.QualityLevel.LOW
-                        radius = 0.36f
-                        intensity = 0.82f
-                        ssctEnabled = false
+                        threshold = true
+                        highlight = 0.90f
+                        strength = 0.18f
                     }
                 }
+                // Disable SSR, SSCT, bent normals & AO on mobile GLES3 to avoid driver shader-compile crashes
+                runCatching { view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply { enabled = false; ssctEnabled = false; bentNormals = false } }
+                runCatching { view.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions.apply { enabled = false } }
+                runCatching { view.vignetteOptions = view.vignetteOptions.apply { enabled = false } }
                 runCatching {
-                    view.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions.apply {
-                        enabled = true
-                        thickness = 0.12f
-                        maxDistance = 5.5f
-                        stride = 3.0f
+                    view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
+                        enabled = useDynamicRes
+                        minScale = 0.75f
+                        maxScale = 1.0f
                     }
-                }
-                runCatching {
-                    view.vignetteOptions = view.vignetteOptions.apply { enabled = false }
-                }
-                view.dynamicResolutionOptions = view.dynamicResolutionOptions.apply {
-                    enabled = useDynamicRes
-                    minScale = 0.75f
-                    maxScale = 1.0f
                 }
             }
             GraphicsPreset.HIGH -> {
-                view.antiAliasing = View.AntiAliasing.FXAA
-                view.isShadowingEnabled = true
-                view.shadowType = View.ShadowType.PCF
+                runCatching { view.antiAliasing = View.AntiAliasing.FXAA }
+                runCatching { view.isShadowingEnabled = true }
+                runCatching { view.shadowType = View.ShadowType.PCF }
                 runCatching {
                     view.softShadowOptions = view.softShadowOptions.apply {
-                        penumbraScale = 1.65f
-                        penumbraRatioScale = 1.35f
+                        penumbraScale = 1.5f
+                        penumbraRatioScale = 1.25f
                     }
                 }
-                view.sampleCount = 1
+                runCatching { view.sampleCount = 1 }
                 runCatching {
                     view.bloomOptions = view.bloomOptions.apply {
                         enabled = true
                         threshold = true
                         highlight = 0.86f
-                        strength = 0.24f
+                        strength = 0.22f
                     }
                 }
+                // Keep HIGH visually rich while disabling SSR/SSCT/bentNormals that abort on Mali/Adreno/HyperOS drivers
                 runCatching {
                     view.ambientOcclusionOptions = view.ambientOcclusionOptions.apply {
                         enabled = true
-                        quality = View.QualityLevel.MEDIUM
-                        bentNormals = true
-                        radius = 0.42f
-                        intensity = 0.98f
-                        ssctEnabled = true
-                        ssctIntensity = 0.72f
-                        ssctLightDirection = floatArrayOf(-0.40f, -0.72f, -0.56f)
+                        quality = View.QualityLevel.LOW
+                        bentNormals = false
+                        radius = 0.36f
+                        intensity = 0.85f
+                        ssctEnabled = false
                     }
                 }.onFailure { err ->
                     Log.w(TAG, "AmbientOcclusion unavailable; keeping disabled", err)
                 }
-                runCatching {
-                    view.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions.apply {
-                        enabled = true
-                        thickness = 0.10f
-                        maxDistance = 7.5f
-                        stride = 2.0f
-                    }
-                }
+                runCatching { view.screenSpaceReflectionsOptions = view.screenSpaceReflectionsOptions.apply { enabled = false } }
                 runCatching {
                     view.vignetteOptions = view.vignetteOptions.apply {
                         enabled = true
@@ -797,7 +802,7 @@ private class ArenaFilamentHolder(
                 val isSky = entity == skyEntity
                 rm.setCastShadows(inst, !isSky)
                 rm.setReceiveShadows(inst, !isSky)
-                rm.setScreenSpaceContactShadows(inst, !isSky)
+                rm.setScreenSpaceContactShadows(inst, false)
             }
         }
     }
@@ -809,7 +814,7 @@ private class ArenaFilamentHolder(
                 val inst = rm.getInstance(entity)
                 rm.setCastShadows(inst, true)
                 rm.setReceiveShadows(inst, true)
-                rm.setScreenSpaceContactShadows(inst, true)
+                rm.setScreenSpaceContactShadows(inst, false)
             }
         }
     }
@@ -1007,7 +1012,9 @@ private class ArenaFilamentHolder(
         onOnlineInput: ((Float, Float, Boolean, Boolean, Int, Int, Int, ArenaActionCommand, Int) -> Unit)?,
         onTelemetry: (ArenaTelemetry) -> Unit,
     ) {
-        if (destroyed || !uiHelper.isReadyToRender) return
+        if (destroyed || renderErrorReported || !uiHelper.isReadyToRender || !viewportReady) return
+        val vp = view.viewport
+        if (vp.width <= 0 || vp.height <= 0) return
         val sc = swapChain ?: return
 
         val targetFrameNs = 1_000_000_000L / targetFps.coerceIn(30, 90)
@@ -1224,9 +1231,18 @@ private class ArenaFilamentHolder(
         Matrix.perspectiveM(projMat, 0, viewportVFov, viewportAspect, 0.25f, 160.0f)
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-        if (renderer.beginFrame(sc, frameTimeNanos)) {
-            renderer.render(view)
-            renderer.endFrame()
+        runCatching {
+            if (renderer.beginFrame(sc, frameTimeNanos)) {
+                renderer.render(view)
+                renderer.endFrame()
+            }
+        }.onFailure { err ->
+            Log.e(TAG, "Arena Filament frame render failed", err)
+            if (!renderErrorReported) {
+                renderErrorReported = true
+                onRenderError("3D Arena render error: ${err.message}")
+            }
+            return
         }
 
         fpsCount++

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,12 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.GameCatalog
 import com.example.data.GameSettings
@@ -72,11 +71,6 @@ fun TrainingPrepScreen(
     modifier: Modifier = Modifier,
 ) {
     val selectedFighter = GameCatalog.fighterById(settings.selectedFighterId)
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_arena_bg_1798510889834)
-    } else {
-        null
-    }
 
     Column(
         modifier = modifier
@@ -104,11 +98,9 @@ fun TrainingPrepScreen(
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(14.dp)),
             ) {
-                AsyncImage(
-                    model = R.drawable.img_arena_bg_1798510889834,
+                Image(
+                    painter = painterResource(R.drawable.img_arena_bg_1798510889834),
                     contentDescription = stringResource(R.string.training_subtitle),
-                    placeholder = previewPainter,
-                    error = previewPainter,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
