@@ -90,6 +90,11 @@ object HdrEnvironmentBuilder {
         )
     }
 
+    internal fun maxMipLevels(width: Int, height: Int): Int {
+        val maxDim = max(width, height).coerceAtLeast(1)
+        return (31 - Integer.numberOfLeadingZeros(maxDim)) + 1
+    }
+
     private fun buildFromEquirect(
         engine: Engine,
         width: Int,
@@ -100,10 +105,31 @@ object HdrEnvironmentBuilder {
         showSun: Boolean,
         sampleFn: (dx: Float, dy: Float, dz: Float, outRgb: FloatArray) -> Unit,
     ): EnvironmentBundle {
-        val useHdr16 = runCatching {
-            Texture.isTextureFormatSupported(engine, Texture.InternalFormat.RGBA16F)
-        }.getOrDefault(false)
+        val maxTexSize = runCatching {
+            Texture.getMaxTextureSize(engine, Texture.Sampler.SAMPLER_2D)
+        }.getOrDefault(0)
+        val mipLevels = maxMipLevels(width, height)
 
+        val chosenFormat = sequenceOf(
+            Texture.InternalFormat.RGBA16F,
+            Texture.InternalFormat.RGBA8,
+            Texture.InternalFormat.SRGB8_A8,
+        ).firstOrNull { fmt ->
+            runCatching {
+                Texture.isTextureFormatSupported(engine, fmt) &&
+                    Texture.isTextureFormatMipmappable(engine, fmt)
+            }.getOrDefault(false)
+        }
+
+        if (chosenFormat == null || maxTexSize < max(width, height)) {
+            Log.w(
+                TAG,
+                "No mipmappable HDR/LDR equirect format supported (maxTexSize=$maxTexSize); using SH IBL fallback",
+            )
+            return createFallbackBundle(engine, irradianceSh, iblIntensity)
+        }
+
+        val useHdr16 = chosenFormat == Texture.InternalFormat.RGBA16F
         var equirect: Texture? = null
         var skyCubemap: Texture? = null
         var reflCubemap: Texture? = null
@@ -149,7 +175,7 @@ object HdrEnvironmentBuilder {
                         val dy = cosT
                         val dz = sinT * sin(phi)
                         sampleFn(dx, dy, dz, rgb)
-                        // Reinhard tone compression into RGBA8 fallback
+                        // Reinhard tone compression into RGBA8/SRGB8_A8 fallback
                         val r = ((rgb[0] / (1f + rgb[0])).coerceIn(0f, 1f) * 255f).toInt().toByte()
                         val g = ((rgb[1] / (1f + rgb[1])).coerceIn(0f, 1f) * 255f).toInt().toByte()
                         val b = ((rgb[2] / (1f + rgb[2])).coerceIn(0f, 1f) * 255f).toInt().toByte()
@@ -160,47 +186,67 @@ object HdrEnvironmentBuilder {
                 buf
             }
 
-            equirect = Texture.Builder()
+            // Filament's EquirectangularToCubemap requires ALL mipmap levels allocated + GEN_MIPMAPPABLE usage.
+            val tex = Texture.Builder()
                 .width(width)
                 .height(height)
-                .levels(1)
+                .levels(mipLevels)
                 .sampler(Texture.Sampler.SAMPLER_2D)
-                .format(if (useHdr16) Texture.InternalFormat.RGBA16F else Texture.InternalFormat.SRGB8_A8)
-                .usage(Texture.Usage.DEFAULT)
+                .format(chosenFormat)
+                .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
                 .build(engine)
+            equirect = tex
 
             val descriptor = Texture.PixelBufferDescriptor(
                 buffer,
                 Texture.Format.RGBA,
                 if (useHdr16) Texture.Type.HALF else Texture.Type.UBYTE,
             )
-            equirect!!.setImage(engine, 0, descriptor)
+            tex.setImage(engine, 0, descriptor)
+            tex.generateMipmaps(engine)
 
-            prefilterCtx = IBLPrefilterContext(engine)
-            equirectToCube = IBLPrefilterContext.EquirectangularToCubemap(prefilterCtx!!)
-            specFilter = IBLPrefilterContext.SpecularFilter(prefilterCtx!!)
+            check(tex.levels == mipLevels && tex.target == Texture.Sampler.SAMPLER_2D) {
+                "Invalid equirect texture levels=${tex.levels} (expected $mipLevels), target=${tex.target}"
+            }
 
-            skyCubemap = equirectToCube!!.run(equirect!!)
-            reflCubemap = specFilter!!.run(skyCubemap!!)
+            val ctx = IBLPrefilterContext(engine)
+            prefilterCtx = ctx
+            val e2c = IBLPrefilterContext.EquirectangularToCubemap(ctx)
+            equirectToCube = e2c
+            val sf = IBLPrefilterContext.SpecularFilter(ctx)
+            specFilter = sf
+
+            val skyCube = e2c.run(tex)
+            skyCubemap = skyCube
+            val skyCubeLevels = maxMipLevels(skyCube.width, skyCube.height)
+            check(skyCube.target == Texture.Sampler.SAMPLER_CUBEMAP && skyCube.levels == skyCubeLevels) {
+                "Unexpected sky cubemap levels=${skyCube.levels} (expected $skyCubeLevels), target=${skyCube.target}"
+            }
+
+            val reflCube = sf.run(skyCube)
+            reflCubemap = reflCube
+            check(reflCube.target == Texture.Sampler.SAMPLER_CUBEMAP) {
+                "Unexpected reflection cubemap target=${reflCube.target}"
+            }
 
             // Clean up intermediate prefilter resources & equirect source immediately
-            runCatching { specFilter?.destroy() }
-            runCatching { equirectToCube?.destroy() }
-            runCatching { prefilterCtx?.destroy() }
-            runCatching { equirect?.let { engine.destroyTexture(it) } }
+            runCatching { sf.destroy() }
+            runCatching { e2c.destroy() }
+            runCatching { ctx.destroy() }
+            runCatching { engine.destroyTexture(tex) }
             specFilter = null
             equirectToCube = null
             prefilterCtx = null
             equirect = null
 
             val ibl = IndirectLight.Builder()
-                .reflections(reflCubemap!!)
+                .reflections(reflCube)
                 .irradiance(2, irradianceSh)
                 .intensity(iblIntensity)
                 .build(engine)
 
             val sky = Skybox.Builder()
-                .environment(skyCubemap!!)
+                .environment(skyCube)
                 .showSun(showSun)
                 .intensity(skyboxIntensity)
                 .build(engine)
@@ -208,8 +254,8 @@ object HdrEnvironmentBuilder {
             EnvironmentBundle(
                 skybox = sky,
                 indirectLight = ibl,
-                skyboxCubemap = skyCubemap,
-                reflectionCubemap = reflCubemap,
+                skyboxCubemap = skyCube,
+                reflectionCubemap = reflCube,
             )
         }
 
@@ -221,20 +267,28 @@ object HdrEnvironmentBuilder {
             runCatching { equirect?.let { engine.destroyTexture(it) } }
             runCatching { reflCubemap?.let { engine.destroyTexture(it) } }
             runCatching { skyCubemap?.let { engine.destroyTexture(it) } }
-            val fallbackIbl = IndirectLight.Builder()
-                .irradiance(2, irradianceSh)
-                .intensity(iblIntensity)
-                .build(engine)
-            val fallbackSky = Skybox.Builder()
-                .color(0.06f, 0.10f, 0.18f, 1.0f)
-                .build(engine)
-            EnvironmentBundle(
-                skybox = fallbackSky,
-                indirectLight = fallbackIbl,
-                skyboxCubemap = null,
-                reflectionCubemap = null,
-            )
+            createFallbackBundle(engine, irradianceSh, iblIntensity)
         }
+    }
+
+    private fun createFallbackBundle(
+        engine: Engine,
+        irradianceSh: FloatArray,
+        iblIntensity: Float,
+    ): EnvironmentBundle {
+        val fallbackIbl = IndirectLight.Builder()
+            .irradiance(2, irradianceSh)
+            .intensity(iblIntensity)
+            .build(engine)
+        val fallbackSky = Skybox.Builder()
+            .color(0.06f, 0.10f, 0.18f, 1.0f)
+            .build(engine)
+        return EnvironmentBundle(
+            skybox = fallbackSky,
+            indirectLight = fallbackIbl,
+            skyboxCubemap = null,
+            reflectionCubemap = null,
+        )
     }
 
     private fun sampleGoldenHourArenaHdr(dx: Float, dy: Float, dz: Float, out: FloatArray) {

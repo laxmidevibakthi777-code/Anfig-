@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.example.engine.HdrEnvironmentBuilder
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -103,5 +105,12 @@ class AppNavigationCrashTest {
         AnimeLegendsApplication.clearLastCrash(appContext)
         assertNull(AnimeLegendsApplication.readLastCrash(appContext))
         assertFalse(File(appContext.filesDir, "last_crash.txt").exists())
+    }
+
+    @Test
+    fun `equirectangular mipmap level calculation matches Filament expectations`() {
+        assertEquals(9, HdrEnvironmentBuilder.maxMipLevels(256, 128))
+        assertEquals(8, HdrEnvironmentBuilder.maxMipLevels(192, 96))
+        assertEquals(1, HdrEnvironmentBuilder.maxMipLevels(1, 1))
     }
 }
