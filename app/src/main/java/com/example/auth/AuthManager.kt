@@ -67,7 +67,14 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
 }
 
 class AuthManager(private val appContext: Context) {
-    private val credentialManager by lazy { CredentialManager.create(appContext) }
+    private val credentialManager: CredentialManager? by lazy {
+        try {
+            CredentialManager.create(appContext)
+        } catch (e: Throwable) {
+            Log.w(TAG, "CredentialManager unavailable: ${e.message}")
+            null
+        }
+    }
 
     fun currentUser(): FirebaseUser? = try {
         Firebase.auth.currentUser
@@ -101,6 +108,8 @@ class AuthManager(private val appContext: Context) {
         val activity = activityContext.findActivity() ?: return Result.success(null)
         val clientId = resolveWebClientId() ?: return Result.success(null)
 
+        val cm = credentialManager ?: return Result.success(null)
+
         return try {
             val option = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(true)
@@ -110,7 +119,7 @@ class AuthManager(private val appContext: Context) {
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(option)
                 .build()
-            val response = credentialManager.getCredential(activity, request)
+            val response = cm.getCredential(activity, request)
             val credential = response.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -129,7 +138,7 @@ class AuthManager(private val appContext: Context) {
             Result.success(null)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "Auto sign-in skipped: ${e.message}")
             Result.success(null)
         }
@@ -143,12 +152,15 @@ class AuthManager(private val appContext: Context) {
                 IllegalStateException("Missing default_web_client_id. Verify google-services.json configuration."),
             )
 
+        val cm = credentialManager
+            ?: return Result.failure(IllegalStateException("Google Sign-In is unavailable on this device."))
+
         return try {
             val signInOption = GetSignInWithGoogleOption.Builder(clientId).build()
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(signInOption)
                 .build()
-            val response = credentialManager.getCredential(activity, request)
+            val response = cm.getCredential(activity, request)
             val credential = response.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -172,22 +184,22 @@ class AuthManager(private val appContext: Context) {
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(TAG, "Google Sign-In failed", e)
-            Result.failure(e)
+            Result.failure(Exception(e.message ?: "Google Sign-In failed.", e))
         }
     }
 
     suspend fun signOut() {
         withContext(NonCancellable) {
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
-            } catch (e: Exception) {
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: Throwable) {
                 Log.w(TAG, "Failed to clear credential state", e)
             }
             try {
                 Firebase.auth.signOut()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Log.w(TAG, "Failed to sign out from Firebase Auth", e)
             }
         }

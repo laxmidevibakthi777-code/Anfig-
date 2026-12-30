@@ -155,19 +155,20 @@ fun HomeScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val compactHeight = maxHeight < 330.dp
-            val useSingleColumn = maxWidth < 560.dp
+            val compactHeight = maxHeight < 360.dp
+            val useSingleColumn = maxWidth < 540.dp
+            val isNarrowTwoCol = maxWidth < 760.dp
             val contentModifier = if (compactHeight || useSingleColumn) {
                 Modifier
                     .fillMaxWidth()
                     .widthIn(max = 1080.dp)
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             } else {
                 Modifier
                     .fillMaxSize()
                     .widthIn(max = 1080.dp)
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             }
 
             Column(
@@ -254,6 +255,7 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         HomeBrandAndPrimaryActions(
+                            isCompact = isNarrowTwoCol,
                             onPlay = onPlay,
                             onPlayOnline = onPlayOnline,
                         )
@@ -273,15 +275,16 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(if (!compactHeight) Modifier.weight(1f) else Modifier),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isNarrowTwoCol) 12.dp else 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // Left Column: Brand + Primary Play & Play Online CTAs
                         Column(
-                            modifier = Modifier.weight(0.50f),
+                            modifier = Modifier.weight(0.47f),
                             verticalArrangement = Arrangement.Center,
                         ) {
                             HomeBrandAndPrimaryActions(
+                                isCompact = isNarrowTwoCol,
                                 onPlay = onPlay,
                                 onPlayOnline = onPlayOnline,
                             )
@@ -289,7 +292,7 @@ fun HomeScreen(
 
                         // Right Column: Selected Fighter Banner + 4 Main Menu Action Tiles
                         Column(
-                            modifier = Modifier.weight(0.50f),
+                            modifier = Modifier.weight(0.53f),
                             verticalArrangement = Arrangement.Center,
                         ) {
                             HomeSecondaryMenuGrid(
@@ -312,6 +315,7 @@ fun HomeScreen(
 
 @Composable
 private fun HomeBrandAndPrimaryActions(
+    isCompact: Boolean,
     onPlay: () -> Unit,
     onPlayOnline: () -> Unit,
 ) {
@@ -323,11 +327,11 @@ private fun HomeBrandAndPrimaryActions(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Surface(
             modifier = Modifier
-                .size(72.dp)
+                .size(if (isCompact) 52.dp else 64.dp)
                 .testTag("home_game_logo"),
             shape = CircleShape,
             color = Color(0xFF000813),
@@ -351,12 +355,16 @@ private fun HomeBrandAndPrimaryActions(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = stringResource(R.string.game_title_main),
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 31.sp,
-                    letterSpacing = 1.8.sp,
+                    fontSize = if (isCompact) 21.sp else 27.sp,
+                    lineHeight = if (isCompact) 24.sp else 30.sp,
+                    letterSpacing = if (isCompact) 0.6.sp else 1.2.sp,
                 ),
                 color = TextPrimary,
                 maxLines = 1,
@@ -364,20 +372,20 @@ private fun HomeBrandAndPrimaryActions(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .width(20.dp)
+                        .width(14.dp)
                         .height(3.dp)
                         .background(SolarCrimson),
                 )
                 Text(
                     text = stringResource(R.string.game_title_sub),
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 13.sp,
+                        fontSize = if (isCompact) 10.sp else 12.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.4.sp,
+                        letterSpacing = if (isCompact) 1.0.sp else 1.8.sp,
                     ),
                     color = CyberCyan,
                     maxLines = 1,
@@ -387,7 +395,7 @@ private fun HomeBrandAndPrimaryActions(
         }
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(if (isCompact) 10.dp else 14.dp))
 
     PrimaryActionBanner(
         title = stringResource(R.string.home_play_label),
@@ -401,7 +409,7 @@ private fun HomeBrandAndPrimaryActions(
         testTag = "home_play_button",
     )
 
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     PrimaryActionBanner(
         title = stringResource(R.string.home_play_online),

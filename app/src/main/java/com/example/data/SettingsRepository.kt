@@ -5,12 +5,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.gameSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "anime_legends_settings",
@@ -36,7 +39,15 @@ class SettingsRepository(private val context: Context) {
         val FIGHTER_ID = stringPreferencesKey("selected_fighter_id")
     }
 
-    val settingsFlow: Flow<GameSettings> = context.gameSettingsDataStore.data.map { prefs ->
+    val settingsFlow: Flow<GameSettings> = context.gameSettingsDataStore.data
+        .catch { err ->
+            if (err is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw err
+            }
+        }
+        .map { prefs ->
         val preset = prefs[Keys.GRAPHICS_PRESET]?.let { raw ->
             GraphicsPreset.entries.firstOrNull { it.name == raw }
         } ?: GraphicsPreset.MEDIUM

@@ -13,18 +13,29 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
@@ -39,20 +50,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -120,6 +131,8 @@ class MainActivity : ComponentActivity() {
 
     private fun hideSystemBars() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
@@ -170,7 +183,6 @@ fun AnimeLegendsApp(
     viewModel: MainViewModel = viewModel(),
     multiplayerViewModel: MultiplayerViewModel = viewModel(),
 ) {
-    val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: AppRoute.Home.route
@@ -179,9 +191,8 @@ fun AnimeLegendsApp(
     val multiplayerState by multiplayerViewModel.uiState.collectAsStateWithLifecycle()
     val showTopLevelNav = currentRoute in AppRoute.topLevelRoutes
 
-    LaunchedEffect(Unit) {
-        multiplayerViewModel.attemptAutoSignIn(context)
-    }
+    // Do not invoke CredentialManager automatically on cold launch (avoids HyperOS/Play Services crashes).
+    // Existing signed-in Firebase users are restored from cache in MultiplayerViewModel.init.
     LaunchedEffect(settings.selectedRegion) {
         multiplayerViewModel.updateRegion(settings.selectedRegion)
     }
@@ -260,39 +271,63 @@ fun AnimeLegendsApp(
                     .padding(innerPadding),
             ) {
                 if (useNavRail) {
-                    NavigationRail(
-                        containerColor = ObsidianRail,
-                        contentColor = TextPrimary,
-                        windowInsets = WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Vertical + WindowInsetsSides.Start,
-                        ),
+                    val railScroll = rememberScrollState()
+                    Column(
+                        modifier = Modifier
+                            .width(68.dp)
+                            .fillMaxHeight()
+                            .background(ObsidianRail)
+                            .windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Vertical + WindowInsetsSides.Start,
+                                ),
+                            )
+                            .verticalScroll(railScroll)
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {
                         mainTabs.forEach { tab ->
                             val selected = currentRoute == tab.route
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateToTab(tab.route) },
-                                icon = {
+                            val bg = if (selected) SolarCrimson.copy(alpha = 0.28f) else androidx.compose.ui.graphics.Color.Transparent
+                            val tint = if (selected) CyberCyan else TextMuted
+                            Column(
+                                modifier = Modifier
+                                    .width(60.dp)
+                                    .heightIn(min = 52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { navigateToTab(tab.route) }
+                                    .padding(vertical = 4.dp)
+                                    .testTag(tab.testTag),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(46.dp)
+                                        .height(28.dp)
+                                        .background(bg, RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                         contentDescription = stringResource(tab.labelRes),
+                                        tint = tint,
+                                        modifier = Modifier.size(20.dp),
                                     )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(tab.labelRes),
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
-                                colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = CyberCyan,
-                                    selectedTextColor = CyberCyan,
-                                    indicatorColor = SolarCrimson.copy(alpha = 0.28f),
-                                    unselectedIconColor = TextMuted,
-                                    unselectedTextColor = TextMuted,
-                                ),
-                                modifier = Modifier.testTag(tab.testTag),
-                            )
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(tab.labelRes),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        letterSpacing = 0.1.sp,
+                                    ),
+                                    color = tint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                     Box(
