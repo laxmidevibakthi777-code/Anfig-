@@ -240,3 +240,47 @@ test("canonical fighter selection (ryujin, soren) and online rematch flow", asyn
   r1.close();
   r2.close();
 });
+
+test("2v2 custom room seats 4 players across 2 balanced teams and syncs fighters[] snapshots", async () => {
+  const clients = [
+    new TestWsClient(server.wsUrl),
+    new TestWsClient(server.wsUrl),
+    new TestWsClient(server.wsUrl),
+    new TestWsClient(server.wsUrl),
+  ];
+  await Promise.all(clients.map((c) => c.open()));
+
+  const ids = ["u2v2_1", "u2v2_2", "u2v2_3", "u2v2_4"];
+  const heroes = ["kairo", "ryujin", "soren", "kairo"];
+  for (let i = 0; i < 4; i++) {
+    clients[i].send({ type: "hello", idToken: `dev:${ids[i]}`, callsign: `Hero${i + 1}`, fighterId: heroes[i], region: "NORTH_AMERICA" });
+    await clients[i].waitFor((m) => m.type === "welcome");
+  }
+
+  clients[0].send({ type: "create_room", region: "NORTH_AMERICA", fighterId: "kairo", isPrivate: false, matchSize: "2V2" });
+  const created = await clients[0].waitFor((m) => m.type === "room_state" && m.matchSize === "2V2");
+  assert.equal(created.maxPlayers, 4);
+  assert.equal(created.players.length, 1);
+
+  for (let i = 1; i < 4; i++) {
+    clients[i].send({ type: "join_room", roomCode: created.roomCode, fighterId: heroes[i] });
+    await clients[0].waitFor((m) => m.type === "room_state" && m.players.length === i + 1);
+  }
+
+  for (let i = 0; i < 4; i++) {
+    clients[i].send({ type: "set_ready", ready: true });
+  }
+
+  const started = await clients[0].waitFor((m) => m.type === "match_started" && m.matchSize === "2V2", 6500);
+  assert.equal(started.players.length, 4);
+  assert.equal(started.snapshot.fighters.length, 4);
+  assert.equal(started.players.filter((p) => p.team === 1).length, 2);
+  assert.equal(started.players.filter((p) => p.team === 2).length, 2);
+
+  // Player 1 moves right and Player 3 (Team 2) observes updated snapshot
+  clients[0].send({ type: "input", moveX: 1.0, moveZ: 0.0, action: "NONE", actionToken: 0, jumpToken: 0, dodgeToken: 0 });
+  const snap = await clients[2].waitFor((m) => m.type === "match_snapshot" && Array.isArray(m.fighters) && m.fighters[0].x > -2.6, 3000);
+  assert.equal(snap.fighters.length, 4);
+
+  clients.forEach((c) => c.close());
+});

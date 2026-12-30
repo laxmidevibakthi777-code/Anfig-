@@ -1,0 +1,129 @@
+name: Upload & Publish APK Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        type: string
+        default: 'v1.0.0-alpha'
+      release_title:
+        description: 'Release title shown on GitHub'
+        required: false
+        type: string
+        default: 'Anime Legends APK Release'
+      include_kotlin_apk:
+        description: 'Attach latest Kotlin debug APK artifact (if available)'
+        required: false
+        type: boolean
+        default: true
+      include_unity_apk:
+        description: 'Attach latest Unity 6 APK artifact (if available)'
+        required: false
+        type: boolean
+        default: true
+      prerelease:
+        description: 'Mark release as pre-release'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-apk-release:
+    name: Publish APK to GitHub Releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download latest APK artifacts from GitHub Actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INCLUDE_KOTLIN: ${{ github.event_name == 'workflow_dispatch' && inputs.include_kotlin_apk || 'true' }}
+          INCLUDE_UNITY: ${{ github.event_name == 'workflow_dispatch' && inputs.include_unity_apk || 'true' }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-apks
+
+          download_latest() {
+            local workflow_file="$1"
+            local artifact_name="$2"
+            local out_dir="$3"
+            local run_id
+            run_id=$(gh run list --workflow="$workflow_file" --status=success --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)
+            if [ -n "$run_id" ]; then
+              echo "Downloading '$artifact_name' from $workflow_file run $run_id..."
+              mkdir -p "$out_dir"
+              if gh run download "$run_id" --name "$artifact_name" --dir "$out_dir"; then
+                find "$out_dir" -type f -name '*.apk' -exec cp {} release-apks/ \;
+              else
+                echo "::warning::Artifact '$artifact_name' not found in run $run_id."
+              fi
+            else
+              echo "::warning::No successful run found yet for $workflow_file."
+            fi
+          }
+
+          if [ "$INCLUDE_KOTLIN" = "true" ]; then
+            download_latest "build-apk.yml" "anime-legends-debug-apk" "tmp-kotlin"
+          fi
+
+          if [ "$INCLUDE_UNITY" = "true" ]; then
+            download_latest "unity-android.yml" "anime-legends-unity-apk" "tmp-unity"
+          fi
+
+          rm -rf tmp-kotlin tmp-unity
+
+          APK_COUNT=$(find release-apks -type f -name '*.apk' | wc -l)
+          if [ "$APK_COUNT" -eq 0 ]; then
+            echo "::error::No APK artifacts found to upload. Run 'Build Android APK' or 'Build Unity 6 Android APK' successfully first."
+            exit 1
+          fi
+
+          echo "Prepared APK files for release:"
+          ls -lh release-apks/
+          (cd release-apks && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Upload APK files to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+          RELEASE_TITLE: ${{ github.event_name == 'workflow_dispatch' && inputs.release_title || format('Anime Legends {0}', github.ref_name) }}
+          IS_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || 'false' }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME exists; uploading/replacing APK assets..."
+            gh release upload "$TAG_NAME" release-apks/* --clobber
+          else
+            PRE_FLAG=""
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              PRE_FLAG="--prerelease"
+            fi
+            echo "Creating release $TAG_NAME..."
+            gh release create "$TAG_NAME" release-apks/* \
+              --title "$RELEASE_TITLE" \
+              --notes "Direct Android APK download built via GitHub Actions. Verify integrity with SHA256SUMS.txt." \
+              $PRE_FLAG
+          fi
+
+      - name: Add release download link to summary
+        env:
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+        run: |
+          {
+            echo "### Published APK Release"
+            echo ""
+            echo "Download directly on your Android phone from:"
+            echo "- https://github.com/${{ github.repository }}/releases/tag/${TAG_NAME}"
+          } >> "$GITHUB_STEP_SUMMARY"

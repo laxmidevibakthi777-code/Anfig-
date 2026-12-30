@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
 import { ArenaMatchSim, VALID_FIGHTERS, VALID_REGIONS, normalizeFighterId } from "./arenaWorldSim.js";
+import { TeamArenaMatchSim } from "./teamArenaSim.js";
+
+const normalizeMatchSize = (raw) => (String(raw || "").toUpperCase() === "2V2" ? "2V2" : "1V1");
+const maxPlayersForSize = (matchSize) => (matchSize === "2V2" ? 4 : 2);
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const RECONNECT_GRACE_MS = 20_000;
@@ -316,40 +320,36 @@ export class GameServer {
       this.#handleLeaveRoom(session);
     }
     const region = VALID_REGIONS.has(msg.region) ? msg.region : session.region;
+    const matchSize = normalizeMatchSize(msg.matchSize);
+    const needed = maxPlayersForSize(matchSize);
+    const queueKey = `${region}:${matchSize}`;
     session.region = region;
     if (VALID_FIGHTERS.has(msg.fighterId)) session.fighterId = normalizeFighterId(msg.fighterId);
     if (typeof msg.callsign === "string") session.callsign = this.#sanitizeCallsign(msg.callsign);
 
     this.#removeFromQueue(session);
-    const queue = (this.queues.get(region) || []).filter((id) => {
+    const queue = (this.queues.get(queueKey) || []).filter((id) => {
       const s = this.sessions.get(id);
-      return Boolean(s && s.connected && !s.roomId);
+      return Boolean(s && s.connected && !s.roomId && s.uid !== session.uid);
     });
-    this.queues.set(region, queue);
 
-    // Find first real connected opponent with distinct UID
-    let matchedIdx = -1;
-    for (let i = 0; i < queue.length; i++) {
-      const candidate = this.sessions.get(queue[i]);
-      if (candidate && candidate.connected && candidate.uid !== session.uid && !candidate.roomId) {
-        matchedIdx = i;
-        break;
-      }
-    }
-
-    if (matchedIdx !== -1) {
-      const opponentSessionId = queue.splice(matchedIdx, 1)[0];
-      this.queues.set(region, queue);
-      const opponent = this.sessions.get(opponentSessionId);
+    if (queue.length >= needed - 1) {
+      const pickedIds = queue.splice(0, needed - 1);
+      this.queues.set(queueKey, queue);
+      const pickedSessions = pickedIds.map((id) => this.sessions.get(id)).filter(Boolean);
 
       const room = this.#createRoomInternal({
-        hostSession: opponent,
+        hostSession: pickedSessions[0],
         region,
         isPrivate: true,
         mode: "QUICK_MATCH",
+        matchSize,
       });
+      for (let i = 1; i < pickedSessions.length; i++) {
+        this.#addGuestToRoom(room, pickedSessions[i]);
+      }
       this.#addGuestToRoom(room, session);
-      // Quick Match automatically readies both combatants and starts countdown
+
       room.players.forEach((p) => {
         p.ready = true;
       });
@@ -359,13 +359,14 @@ export class GameServer {
     }
 
     queue.push(session.sessionId);
-    this.queues.set(region, queue);
+    this.queues.set(queueKey, queue);
     session.socket?.sendJson({
       type: "matchmaking_status",
       state: "SEARCHING",
       region,
+      matchSize,
       queuePosition: queue.length,
-      message: `Searching ${region} servers for a real opponent…`,
+      message: `Searching ${region} (${matchSize}) for real players (${queue.length}/${needed})…`,
     });
   }
 
@@ -391,11 +392,13 @@ export class GameServer {
     if (typeof msg.callsign === "string") session.callsign = this.#sanitizeCallsign(msg.callsign);
 
     const isPrivate = Boolean(msg.isPrivate);
+    const matchSize = normalizeMatchSize(msg.matchSize);
     const room = this.#createRoomInternal({
       hostSession: session,
       region,
       isPrivate,
       mode: "CUSTOM_ROOM",
+      matchSize,
     });
 
     this.#broadcastRoomState(room);
@@ -417,11 +420,11 @@ export class GameServer {
       });
       return;
     }
-    if (room.status !== "WAITING" || room.players.length >= 2) {
+    if (room.status !== "WAITING" || room.players.length >= room.maxPlayers) {
       session.socket?.sendJson({
         type: "error",
         code: "ROOM_FULL",
-        message: "This room already has 2 players or is already in battle.",
+        message: `This room already has ${room.maxPlayers} players or is already in battle.`,
       });
       return;
     }
@@ -462,7 +465,7 @@ export class GameServer {
     player.ready = Boolean(msg.ready);
     this.#broadcastRoomState(room);
 
-    if (room.players.length === 2 && room.players.every((p) => p.ready)) {
+    if (room.players.length === room.maxPlayers && room.players.every((p) => p.ready)) {
       this.#startMatchCountdown(room);
     }
   }
@@ -538,7 +541,7 @@ export class GameServer {
     player.wantsRematch = true;
     this.#broadcastRoomState(room);
 
-    if (room.players.length === 2 && room.players.every((p) => p.wantsRematch)) {
+    if (room.players.length === room.maxPlayers && room.players.every((p) => p.wantsRematch)) {
       room.players.forEach((p) => {
         p.wantsRematch = false;
         p.ready = true;
@@ -547,7 +550,9 @@ export class GameServer {
     }
   }
 
-  #createRoomInternal({ hostSession, region, isPrivate, mode }) {
+  #createRoomInternal({ hostSession, region, isPrivate, mode, matchSize = "1V1" }) {
+    const resolvedSize = normalizeMatchSize(matchSize);
+    const maxPlayers = maxPlayersForSize(resolvedSize);
     const roomId = `room_${crypto.randomBytes(6).toString("hex")}`;
     let roomCode;
     do {
@@ -562,6 +567,8 @@ export class GameServer {
       region,
       isPrivate,
       mode,
+      matchSize: resolvedSize,
+      maxPlayers,
       status: "WAITING",
       hostUid: hostSession.uid,
       createdAt: Date.now(),
@@ -572,6 +579,7 @@ export class GameServer {
       players: [
         {
           slot: 1,
+          team: 1,
           sessionId: hostSession.sessionId,
           uid: hostSession.uid,
           callsign: hostSession.callsign,
@@ -590,8 +598,13 @@ export class GameServer {
 
   #addGuestToRoom(room, guestSession) {
     guestSession.roomId = room.roomId;
+    const usedSlots = new Set(room.players.map((p) => p.slot));
+    let nextSlot = 1;
+    while (usedSlots.has(nextSlot)) nextSlot++;
+    const team = room.matchSize === "2V2" ? (nextSlot <= 2 ? 1 : 2) : (nextSlot === 1 ? 1 : 2);
     room.players.push({
-      slot: 2,
+      slot: nextSlot,
+      team,
       sessionId: guestSession.sessionId,
       uid: guestSession.uid,
       callsign: guestSession.callsign,
@@ -599,7 +612,7 @@ export class GameServer {
       ready: false,
       wantsRematch: false,
     });
-    room.status = "READY";
+    room.status = room.players.length >= room.maxPlayers ? "READY" : "WAITING";
   }
 
   #startMatchCountdown(room) {
@@ -619,7 +632,7 @@ export class GameServer {
     emitTick();
 
     room.countdownTimer = setInterval(() => {
-      if (room.players.length < 2) {
+      if (room.players.length < room.maxPlayers) {
         this.#stopRoomLoop(room);
         room.status = "WAITING";
         this.#broadcastRoomState(room);
@@ -638,12 +651,17 @@ export class GameServer {
 
   #beginAuthoritativeMatch(room) {
     room.status = "IN_MATCH";
-    const p1 = room.players.find((p) => p.slot === 1);
-    const p2 = room.players.find((p) => p.slot === 2);
-    room.sim = new ArenaMatchSim(p1?.fighterId || "kairo", p2?.fighterId || "ryujin");
+    if (room.matchSize === "2V2") {
+      room.sim = new TeamArenaMatchSim(room.players);
+    } else {
+      const p1 = room.players.find((p) => p.slot === 1);
+      const p2 = room.players.find((p) => p.slot === 2);
+      room.sim = new ArenaMatchSim(p1?.fighterId || "kairo", p2?.fighterId || "ryujin");
+    }
     this.#broadcastToRoom(room, {
       type: "match_started",
       roomId: room.roomId,
+      matchSize: room.matchSize,
       players: this.#serializeRoomPlayers(room),
       snapshot: room.sim.snapshot(),
     });
@@ -690,7 +708,9 @@ export class GameServer {
     this.#broadcastToRoom(room, {
       type: "match_results",
       roomId: room.roomId,
+      matchSize: room.matchSize,
       winnerSlot,
+      winnerTeam: snap?.winnerTeam || (winnerPlayer ? winnerPlayer.team : 0),
       winnerUid: winnerPlayer ? winnerPlayer.uid : null,
       winnerCallsign: winnerPlayer ? winnerPlayer.callsign : null,
       reason,
@@ -773,6 +793,7 @@ export class GameServer {
       const s = this.sessions.get(p.sessionId);
       return {
         slot: p.slot,
+        team: p.team || (p.slot <= 1 ? 1 : 2),
         uid: p.uid,
         callsign: p.callsign,
         fighterId: p.fighterId,
@@ -790,6 +811,8 @@ export class GameServer {
       roomCode: room.roomCode,
       region: room.region,
       mode: room.mode,
+      matchSize: room.matchSize,
+      maxPlayers: room.maxPlayers,
       isPrivate: room.isPrivate,
       status: room.status,
       hostUid: room.hostUid,
@@ -809,11 +832,14 @@ export class GameServer {
   #sendRoomList(session, region) {
     const publicRooms = [];
     for (const room of this.rooms.values()) {
-      if (room.region === region && !room.isPrivate && room.status === "WAITING" && room.players.length === 1) {
+      if (room.region === region && !room.isPrivate && room.status === "WAITING" && room.players.length < room.maxPlayers) {
         publicRooms.push({
           roomId: room.roomId,
           roomCode: room.roomCode,
           region: room.region,
+          matchSize: room.matchSize,
+          playerCount: room.players.length,
+          maxPlayers: room.maxPlayers,
           hostCallsign: room.players[0].callsign,
           hostFighterId: room.players[0].fighterId,
           createdAt: room.createdAt,

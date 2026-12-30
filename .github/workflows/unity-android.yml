@@ -1,0 +1,236 @@
+name: Build Unity 6 Android APK
+
+on:
+  push:
+    branches:
+      - unity-migration
+      - main
+    paths:
+      - 'unity-game/**'
+      - '.github/workflows/unity-android.yml'
+  workflow_dispatch:
+    inputs:
+      clean_library_cache:
+        description: 'Force rebuild without cached Unity Library'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-unity-apk:
+    name: Build Unity 6 Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Validate Unity project files and app icons
+        run: |
+          set -euo pipefail
+          for req in \
+            unity-game/ProjectSettings/ProjectVersion.txt \
+            unity-game/Packages/manifest.json \
+            unity-game/Assets/_Game/Editor/BuildSetup.cs \
+            unity-game/Assets/_Game/Scripts/Core/BootstrapController.cs \
+            unity-game/Assets/_Game/Scripts/Core/ArenaSceneBootstrap.cs \
+            unity-game/Assets/_Game/Scripts/Arena/ArenaLoader.cs \
+            unity-game/Assets/_Game/Scripts/Arena/ArenaCollisionWorld.cs \
+            unity-game/Assets/_Game/Scripts/Gameplay/LocalFighterController.cs \
+            unity-game/Assets/_Game/Scripts/Gameplay/FighterAiInput.cs \
+            unity-game/Assets/_Game/Scripts/Gameplay/CombatMatchManager.cs \
+            unity-game/Assets/_Game/Scripts/Input/MobileTouchInput.cs \
+            unity-game/Assets/_Game/Scripts/Input/CombatHudWidgets.cs \
+            unity-game/Assets/_Game/Scripts/Core/PlayerSessionState.cs \
+            unity-game/Assets/_Game/Scripts/UI/MainMenuController.cs \
+            unity-game/Assets/_Game/Scripts/UI/MenuSubPanels.cs \
+            unity-game/Assets/_Game/Scripts/UI/HeroShowcaseRig.cs \
+            unity-game/Assets/_Game/Scripts/VFX/CombatVfxPool.cs \
+            unity-game/Assets/_Game/Scripts/Audio/CombatSfxPlayer.cs \
+            unity-game/Assets/_Game/Scripts/Networking/ProtocolModels.cs \
+            unity-game/Assets/_Game/Scripts/Networking/MultiplayerWebSocketClient.cs \
+            unity-game/Assets/_Game/Scripts/Networking/MultiplayerManager.cs \
+            unity-game/Assets/_Game/Scripts/Networking/RemoteFighterAvatar.cs \
+            unity-game/Assets/_Game/Scripts/Networking/OnlineArenaController.cs \
+            unity-game/Assets/_Game/Tests/Editor/ArenaCollisionWorldTests.cs; do
+            test -f "$req" || { echo "::error::Missing required file: $req"; exit 1; }
+          done
+
+          # Verify app icon, splash logo, real 3D GLB assets, game logo, and config.json
+          for asset in \
+            unity-game/Assets/_Game/Icons/app_icon.png \
+            unity-game/Assets/_Game/Icons/app_icon_round.png \
+            unity-game/Assets/_Game/Icons/splash_logo.png \
+            unity-game/Assets/StreamingAssets/config.json \
+            unity-game/Assets/StreamingAssets/environments/ancient_sky_temple.glb \
+            unity-game/Assets/StreamingAssets/models/kairo_flame_warrior.glb \
+            unity-game/Assets/StreamingAssets/models/ryujin_storm_warrior.glb \
+            unity-game/Assets/StreamingAssets/models/soren_vanguard.glb \
+            unity-game/Assets/StreamingAssets/props/studio_pedestal.glb \
+            unity-game/Assets/StreamingAssets/props/vfx_slash.glb \
+            unity-game/Assets/StreamingAssets/props/vfx_ring.glb \
+            unity-game/Assets/StreamingAssets/props/vfx_shield.glb \
+            unity-game/Assets/StreamingAssets/props/vfx_aura.glb \
+            unity-game/Assets/StreamingAssets/ui/game_logo.jpg; do
+            test -s "$asset" || { echo "::error::Missing or empty asset: $asset"; exit 1; }
+          done
+
+          python3 - <<'PY'
+          import json
+          with open("unity-game/Packages/manifest.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          deps = data.get("dependencies", {})
+          for key in (
+              "com.unity.render-pipelines.universal",
+              "com.unity.inputsystem",
+              "com.unity.cinemachine",
+              "com.unity.cloud.gltfast",
+              "com.unity.ugui",
+          ):
+              assert key in deps, f"Missing required package: {key}"
+          with open("unity-game/Assets/StreamingAssets/config.json", "r", encoding="utf-8") as f:
+              json.load(f)
+          print(f"Validated manifest.json ({len(deps)} packages) and config.json.")
+          PY
+
+          echo "Unity version pinned:"
+          cat unity-game/ProjectSettings/ProjectVersion.txt
+
+      - name: Check Unity license secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          set -euo pipefail
+          if [ -n "$UNITY_LICENSE" ]; then
+            echo "Detected UNITY_LICENSE secret (.ulf activation)."
+          elif [ -n "$UNITY_SERIAL" ] && [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
+            echo "Detected UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD secrets."
+          else
+            echo "::error::Unity license secret is not configured. Add UNITY_LICENSE (valid .ulf file contents), OR add UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD under Settings -> Secrets and variables -> Actions. See unity-game/README.md."
+            exit 1
+          fi
+
+      - name: Free runner disk space for Unity 6 Android image
+        run: |
+          echo "Disk space before cleanup:"
+          df -h /
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /opt/ghc || true
+          sudo rm -rf /usr/local/.ghcup || true
+          sudo rm -rf /usr/local/lib/android || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
+          sudo rm -rf /usr/share/swift || true
+          echo "Disk space after cleanup:"
+          df -h /
+
+      - name: Cache Unity Library
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.clean_library_cache != true }}
+        uses: actions/cache@v4
+        with:
+          path: unity-game/Library
+          key: unity-android-${{ hashFiles('unity-game/ProjectSettings/ProjectVersion.txt', 'unity-game/Packages/manifest.json') }}-${{ hashFiles('unity-game/Assets/**') }}
+          restore-keys: |
+            unity-android-${{ hashFiles('unity-game/ProjectSettings/ProjectVersion.txt', 'unity-game/Packages/manifest.json') }}-
+            unity-android-
+
+      - name: Prepare optional Android release keystore
+        id: keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            mkdir -p unity-game/.ci-secrets
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > unity-game/.ci-secrets/upload.jks
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "key_alias=${KEY_ALIAS:-upload}" >> "$GITHUB_OUTPUT"
+            echo "Decoded optional custom Android keystore."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "No custom keystore secrets provided; Unity will sign with its debug keystore."
+          fi
+
+      - name: Build Unity 6 Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.enabled == 'true' && '/github/workspace/unity-game/.ci-secrets/upload.jks' || '' }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ steps.keystore.outputs.key_alias }}
+          ANDROID_KEY_ALIAS_PASS: ${{ secrets.KEY_PASSWORD }}
+        with:
+          projectPath: unity-game
+          unityVersion: auto
+          targetPlatform: Android
+          buildMethod: AnimeLegends.Editor.BuildSetup.PerformAndroidBuild
+          buildsPath: unity-game/build
+          buildName: AnimeLegends-Unity
+          androidAppBundle: false
+          androidExportType: androidPackage
+          allowDirtyBuild: true
+          customParameters: -buildOutput /github/workspace/unity-game/build/Android/AnimeLegends-Unity.apk
+
+      - name: Verify generated APK and checksum
+        run: |
+          set -euo pipefail
+          APK_PATH="unity-game/build/Android/AnimeLegends-Unity.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            FIRST_APK=$(find unity-game/build -type f -name '*.apk' | head -n 1 || true)
+            if [ -z "$FIRST_APK" ]; then
+              echo "::error::Unity finished without producing an .apk file."
+              ls -laR unity-game/build || true
+              exit 1
+            fi
+            mkdir -p unity-game/build/Android
+            cp "$FIRST_APK" "$APK_PATH"
+          fi
+          ls -lh "$APK_PATH"
+          SHA=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          echo "$SHA  AnimeLegends-Unity.apk" > unity-game/build/Android/AnimeLegends-Unity.apk.sha256
+          {
+            echo "### Unity 6 Android APK Build"
+            echo ""
+            echo "- File: \`AnimeLegends-Unity.apk\` ($(du -h "$APK_PATH" | cut -f1))"
+            echo "- SHA-256: \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unzipped APK for direct phone download
+        uses: actions/upload-artifact@v7
+        with:
+          path: unity-game/build/Android/AnimeLegends-Unity.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload zipped APK artifact bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: anime-legends-unity-apk
+          path: |
+            unity-game/build/Android/AnimeLegends-Unity.apk
+            unity-game/build/Android/AnimeLegends-Unity.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Clean up temporary keystore files
+        if: always()
+        run: |
+          rm -rf unity-game/.ci-secrets
